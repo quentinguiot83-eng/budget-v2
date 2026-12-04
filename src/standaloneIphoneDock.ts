@@ -99,6 +99,11 @@ export function installStandaloneIphoneDock(): () => void {
     }, 240);
   }
   window.addEventListener("scroll", onScrollEnd, { passive: true });
+  // A fast flick can keep decelerating without firing a further "scroll"
+  // event near the very end : schedule the same repaint once the finger
+  // lifts, so a long list doesn't settle with a stale compositing layer.
+  window.addEventListener("touchend", onScrollEnd, { passive: true });
+  window.addEventListener("touchcancel", onScrollEnd, { passive: true });
   document.addEventListener("visibilitychange", onVisibilityChange);
   document.addEventListener("focusin", scheduleAfterTransition);
   document.addEventListener("focusout", scheduleAfterTransition);
@@ -114,6 +119,8 @@ export function installStandaloneIphoneDock(): () => void {
     }
     window.removeEventListener("scroll", schedule);
     window.removeEventListener("scroll", onScrollEnd);
+    window.removeEventListener("touchend", onScrollEnd);
+    window.removeEventListener("touchcancel", onScrollEnd);
     if (scrollTimer) clearTimeout(scrollTimer);
     document.removeEventListener("visibilitychange", onVisibilityChange);
     document.removeEventListener("focusin", scheduleAfterTransition);
