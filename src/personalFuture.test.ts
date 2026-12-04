@@ -150,23 +150,24 @@ test("disponible perso : échéance oubliée un mois précédent reste réservé
   const p = emptyPersonalState();
   p.account = account;
   const start = dateAt(shiftMonth(month(), -2), 5);
+  // Seulement 2 échéances (mois -2 et -1) : aucune ce mois-ci, pour que le
+  // test reste valable quel que soit le jour où il s'exécute.
   p.rules.push(personalInstallmentRule({
-    id: "tel", description: "Téléphone", amount: 5000, start, interval: 1, count: 6,
+    id: "tel", description: "Téléphone", amount: 5000, start, interval: 1, count: 2,
   }));
   const a = personalMonthEndAvailable(p, household(), "owner", month());
-  // Deux échéances passées (mois -2 et -1) jamais validées, plus celle de ce
-  // mois-ci si elle est déjà passée : aucune n'est vue par le suivi du mois.
-  const thisMonthDue = personalDues(p, month())[0];
-  const expectedOverdue = thisMonthDue.date < today() ? 15000 : 10000;
-  assert.equal(a.overdueCharges, expectedOverdue);
-  assert.equal(a.available, 20000 - expectedOverdue);
+  // Deux échéances passées jamais validées : le suivi du mois en cours ne
+  // les voit pas (il ne regarde que les échéances de ce mois-ci).
+  assert.equal(a.overdueCharges, 10000);
+  assert.equal(a.uncovered, 0);
+  assert.equal(a.available, 20000 - 10000);
 
   // Une fois validée, l'échéance la plus ancienne n'est plus réservée.
   p.transactions.push({ id: "paiement", type: "expense", date: today(), amount: 5000,
     description: "Téléphone", dueKey: personalDues(p, shiftMonth(month(), -2))[0].key,
     paymentMethod: "bank" });
   const b = personalMonthEndAvailable(p, household(), "owner", month());
-  assert.equal(b.overdueCharges, expectedOverdue - 5000);
+  assert.equal(b.overdueCharges, 5000);
 });
 
 test("disponible perso : sans compte, tout est à zéro", () => {
