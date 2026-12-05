@@ -31,6 +31,31 @@ test("future adjustments remain disallowed", () => {
   assert.throws(() => validatePersonal(p), /ajustement personnel ne peut pas être futur/);
 });
 
+test("mise à jour du solde perso : un seul ajustement couvre l'écart", () => {
+  const p = emptyPersonalState();
+  p.account = account;
+  const s = emptyState();
+  const before = personalBalance(p, s, "owner");
+  assert.equal(before, 20000);
+
+  // Solde réel supérieur à ce que Wimm calcule : l'écart est ajouté.
+  const target = 25000;
+  p.transactions.push({ id: "maj", type: "adjust", amount: target - before, date: today(),
+    paymentMethod: "bank", description: "Mise à jour du solde" });
+  assert.doesNotThrow(() => validatePersonal(p));
+  assert.equal(personalBalance(p, s, "owner"), target);
+  // Les espèces ne sont pas affectées par cet ajustement bancaire.
+  assert.equal(personalCashBalance(p), 0);
+
+  // Une seconde correction, vers un solde inférieur, se rajoute sans
+  // toucher au premier ajustement déjà enregistré.
+  const second = 18000;
+  p.transactions.push({ id: "maj2", type: "adjust", amount: second - personalBalance(p, s, "owner"),
+    date: today(), paymentMethod: "bank", description: "Mise à jour du solde" });
+  assert.equal(personalBalance(p, s, "owner"), second);
+  assert.equal(p.transactions.length, 2);
+});
+
 test("future cash expenses cannot exceed cash available on their planned date", () => {
   const p = emptyPersonalState();
   p.account = account;
