@@ -102,7 +102,14 @@ export function createPersonalActions(ctx: WimmCore & BaseActions & AccountActio
                 "date",
               ),
             ]
-          : []),
+          : [
+              amountField(
+                "balance",
+                "Solde actuel (€)",
+                personalBalance(ps, s, personalOwnerId),
+                "Wimm ajoute un ajustement pour la différence, sans toucher à tes opérations déjà enregistrées.",
+              ),
+            ]),
       ],
       async (v) => {
 
@@ -197,6 +204,25 @@ export function createPersonalActions(ctx: WimmCore & BaseActions & AccountActio
           "Budget perso rattaché",
         );
 
+        // Le solde existant n'est jamais réécrit directement : un
+        // ajustement couvre l'écart, sans toucher aux opérations déjà
+        // enregistrées (même principe que « Mettre à jour mes soldes »
+        // pour les comptes du foyer).
+        let balanceDelta = 0;
+        if (account) {
+          const target = euro(v.balance);
+          if (
+            !Number.isSafeInteger(target) ||
+            Math.abs(target) > 1000000000000
+          )
+            throw Error(
+              "Montant invalide.",
+            );
+          balanceDelta =
+            target -
+            personalBalance(ps, s, personalOwnerId);
+        }
+
         await changePersonal(
           (d) => {
 
@@ -214,6 +240,16 @@ export function createPersonalActions(ctx: WimmCore & BaseActions & AccountActio
               category:
                 v.category,
             };
+
+            if (balanceDelta)
+              d.transactions.push({
+                id: uid(),
+                type: "adjust",
+                amount: balanceDelta,
+                date: today(),
+                paymentMethod: "bank",
+                description: "Mise à jour du solde",
+              });
 
           },
           account
