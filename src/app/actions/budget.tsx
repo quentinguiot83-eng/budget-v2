@@ -321,26 +321,16 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
     return (<button type="button" className="ws-info" aria-label="Informations : Balance prévisionnelle du mois" onClick={() => explain(
             "Calcul de la balance prévisionnelle du mois",
             <>
-              <p>Ce qu’il devrait rester sur tes comptes courants le {dateLabel(a.end)}, si le mois se déroule comme prévu : revenus, charges, budgets et épargne.</p>
-              <p>Calcul au {dateLabel(today())}</p>
+              <p>Ce qu’il devrait rester sur tes comptes courants le {dateLabel(a.end)}, si le mois se déroule comme prévu. Calcul au {dateLabel(today())}.</p>
               <Row title="Solde actuel des comptes courants" value={money(a.cash)} />
               <Row title="Revenus encore attendus ce mois" value={"+ " + money(a.remainingIncome)} />
-              <Row title="Charges et échéances encore à payer" value={"− " + money(a.fixed)} />
-              {a.pending.map((d) => <Row key={d.key} title={d.rule.name}
-                sub={`${dateLabel(d.date)}${d.date < today() ? " · en retard" : ""}`}
-                value={money(d.rule.amount)} />)}
-              <Row title="Sorties déjà saisies avec une date future" value={"− " + money(a.committed)} />
-              <Row title="Budgets variables restants (courses, sorties…)" value={"− " + money(a.variableRemaining)} />
+              <Row title="Charges et sorties à venir" value={"− " + money(a.fixed + a.committed)} />
+              <Row title="Budgets variables restants" value={"− " + money(a.variableRemaining)} />
               <Row title="Épargne restant à verser" value={"− " + money(a.savings)} />
-              <Row title="Projets à financer ce mois sur le compte courant" value={"− " + money(a.projectReserve)} />
-              {a.projects.filter((p) => p.amount > 0).map((p) => <Row key={p.project.id}
-                title={p.project.name} sub={dateLabel(p.project.date)} value={money(p.amount)} />)}
+              {a.projectReserve > 0 && <Row title="Projets à financer ce mois" value={"− " + money(a.projectReserve)} />}
               <Row title="Balance prévisionnelle du mois" value={money(a.available)} />
-              <p>Les opérations déjà payées sont dans le solde et ne sont pas déduites une deuxième fois.
-                Les revenus encore attendus suivent ton estimation habituelle (Réglages → Revenus) tant que le mois n’est pas terminé.
-                Les échéances annuelles et trimestrielles sont réservées uniquement à leur échéance.</p>
               <p>Ce montant ne bouge pas quand une opération prévue se produit (un salaire arrive, une facture est payée,
-                un virement d’épargne est fait) : seul un imprévu le fait varier. Le solde dépend de tes saisies dans Wimm.</p>
+                un virement d’épargne est fait) : seul un imprévu le fait varier.</p>
             </>,
           )}><Info size={17} /></button>);
   }
