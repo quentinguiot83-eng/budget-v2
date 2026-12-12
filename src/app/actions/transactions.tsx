@@ -3,7 +3,7 @@
 import { type BankRow, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
 import type { BankDraft } from "../../BankReconciliation";
 import { revisePaymentPlan, removeCreditPlan } from "../../creditSchedules";
-import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening } from "../../engine";
+import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, markIncomeSourceReceived } from "../../engine";
 import { favoriteFromTransaction, checkFavorite, quickSuggestions } from "../../quickEntry";
 import { SortableList } from "../../SortableList";
 import SwipeActions from "../../SwipeActions";
@@ -420,6 +420,24 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
           existing?.incomeType ||
             "Salaire",
         ),
+
+        ...(s.incomeSources && s.incomeSources.length > 0
+          ? [
+              {
+                ...choice(
+                  "matchSource",
+                  "Revenu habituel reçu",
+                  [
+                    ["", "Aucun / autre revenu"],
+                    ...s.incomeSources.map((src) => [src.id, src.name] as [string, string]),
+                  ],
+                  "",
+                  "Pour un salaire : le marque comme reçu ce mois-ci dans Réglages → Revenus, pour qu'il n'apparaisse plus « à confirmer ».",
+                ),
+                required: false,
+              },
+            ]
+          : []),
       ];
 
       openForm(
@@ -476,6 +494,12 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
                 d.transactions.push(
                   tx,
                 );
+
+              // Revenu habituel correspondant : marqué reçu pour le mois où
+              // il tombe réellement, comme la case à cocher dans Réglages →
+              // Revenus (même synchronisation du rappel global).
+              if (v.matchSource && v.incomeType === "Salaire")
+                markIncomeSourceReceived(d, v.matchSource, month(v.date));
 
             },
             "Revenu enregistré",

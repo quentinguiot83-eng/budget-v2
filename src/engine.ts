@@ -402,6 +402,32 @@ export function incomeBudgetMonth(t: Tx) {
 
 }
 
+/** Marque une source de revenu habituel comme reçue pour le mois `m` (celui
+ * où elle tombe réellement), et garde le rappel global (salaryReceivedMonths,
+ * utilisé par l'alerte d'accueil) synchronisé en conséquence — même règle que
+ * la case à cocher dans Réglages → Revenus : tout confirmé pour `m` l'éteint. */
+export function markIncomeSourceReceived(d: State, sourceId: string, m: string) {
+
+  const sources = d.incomeSources ?? [];
+
+  if (!sources.some((src) => src.id === sourceId)) return;
+
+  d.incomeSources = sources.map((src) =>
+    src.id === sourceId && !src.receivedMonths.includes(m)
+      ? { ...src, receivedMonths: [...src.receivedMonths, m] }
+      : src,
+  );
+
+  d.salaryReceivedMonths ??= [];
+
+  if (d.incomeSources.length > 0 && d.incomeSources.every((src) => src.receivedMonths.includes(m))) {
+    if (!d.salaryReceivedMonths.includes(m)) d.salaryReceivedMonths.push(m);
+  } else {
+    d.salaryReceivedMonths = d.salaryReceivedMonths.filter((x) => x !== m);
+  }
+
+}
+
 export function dateAt(m: string, day: number) {
 
   const [y, k] = m.split("-").map(Number);
