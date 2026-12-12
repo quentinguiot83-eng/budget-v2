@@ -387,6 +387,28 @@ test("projection quotidienne : un revenu qui finance le mois suivant apparaît q
     assert.equal(points[points.length - 1].balance, totals.available + 154000);
   }
 });
+test("projection quotidienne : le mois suivant repart du solde réel de fin de mois, salaire du 27 compris", () => {
+  const s = fixture();
+  const m = month();
+  const m1 = shiftMonth(m, 1);
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] },
+  ];
+  s.income = 154000;
+  s.transactions.push({ id: "prev-salary", type: "income", amount: 154000,
+    date: dateAt(shiftMonth(m, -1), 27), budgetMonth: m, incomeType: "Salaire",
+    description: "Salaire du mois précédent", account: "current" });
+  const lastDay = Number(monthEndAvailable(s, m).end.slice(8, 10));
+  if (Number(today().slice(8, 10)) < lastDay) {
+    const current = dailyProjection(s, m);
+    const next = dailyProjection(s, m1);
+    // Le salaire du 27, sur le compte fin de mois, n'est pas perdu au
+    // passage au mois suivant : l'écart avec la balance prévisionnelle
+    // (qui l'exclut) se retrouve tel quel.
+    assert.equal(current[current.length - 1].balance - monthEndAvailable(s, m).available, 154000);
+    assert.equal(next[next.length - 1].balance - monthEndAvailable(s, m1).available, 154000);
+  }
+});
 test("revenu habituel reçu : marqué pour le mois où il tombe, rappel global synchronisé si tous le sont", () => {
   const s = fixture();
   const m = month();
