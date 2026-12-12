@@ -958,25 +958,16 @@ export function monthEndAvailable(s: State) {
     return sum + (t.type === "adjust" ? Math.max(0, -t.amount) : t.amount);
   }, 0);
 
-  const reservedIncome = s.transactions.filter((t) => {
-    const a = accounts.find((a) => a.id === t.account);
-    return a && t.type === "income" && t.date >= a.date && t.date <= now &&
-      incomeBudgetMonth(t) > m;
-  }).reduce((sum, t) => sum + t.amount, 0);
-
-  // Une épargne ou échéance du mois suivant prépayée consomme déjà sa réserve.
-  const prepaid = s.transactions.filter((t) => {
-    const a = accounts.find((a) => a.id === t.account);
-    if (!a || t.date < a.date || t.date > end || ids.has(t.to || "")) return false;
-    return (t.type === "transfer" && !!t.savingMonth && t.savingMonth > m) ||
-      (t.type === "expense" && !!t.dueKey && month(t.dueKey.slice(-10)) > m);
-  }).reduce((sum, t) => sum + t.amount, 0);
-  const futureIncome = Math.max(0, reservedIncome - prepaid);
-
   const monthly = stats(s, m);
-  const target = monthly.salaryIncome > 0
-    ? Object.values(monthlyPlan(s, m).amounts).reduce((sum, n) => sum + n, 0)
-    : 0;
+
+  // Revenus encore attendus ce mois-ci, d'après l'estimation habituelle
+  // (Réglages → Revenus) ou la prévision figée : un salaire déjà reçu mais
+  // affecté au mois suivant reste compté, l'argent est réellement là.
+  const remainingIncome = Math.max(0, monthly.plannedIncome - monthly.income);
+  // Basé sur l'estimation dès le début du mois (comme monthlyPlan lui-même) :
+  // la balance prévue ne doit pas attendre un salaire réel pour intégrer
+  // l'épargne, sous peine de chuter d'un coup dès qu'il est saisi.
+  const target = Object.values(monthlyPlan(s, m).amounts).reduce((sum, n) => sum + n, 0);
   const plannedSavings = future.filter((t) => t.type === "transfer" &&
     t.savingMonth === m && ids.has(t.account) && !ids.has(t.to || ""),
   ).reduce((sum, t) => sum + t.amount, 0);
@@ -1012,9 +1003,9 @@ export function monthEndAvailable(s: State) {
     return sum + Math.max(0, budget(c, m) - spent);
   }, 0);
 
-  const available = cash - fixed - committed - futureIncome - savings - projectReserve - variableRemaining;
-  return { cash, fixed, pending, committed, futureIncome, savings,
-    projects, projectReserve, variableRemaining, available, end, hasRealIncome: monthly.income > 0 };
+  const available = cash + remainingIncome - fixed - committed - savings - projectReserve - variableRemaining;
+  return { cash, fixed, pending, committed, remainingIncome, savings,
+    projects, projectReserve, variableRemaining, available, end };
 }
 
 export function deposits(s: State, id: string) {

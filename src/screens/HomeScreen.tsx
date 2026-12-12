@@ -55,8 +55,6 @@ export default function HomeScreen({ view }: { view: WimmView }) {
               <span className={`ws-figure${available > 0 ? " ws-positive" : available < 0 ? " ws-negative" : ""}`}>{money(available)}</span>
             </div>
           )}
-          {showAvailable && !availableThisMonth.hasRealIncome &&
-            <p className="ws-muted">Les revenus du mois restent à renseigner pour calculer l’épargne réservée.</p>}
         </section>
       )}
 
