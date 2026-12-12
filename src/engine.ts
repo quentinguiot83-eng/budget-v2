@@ -1153,6 +1153,12 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
     .filter((src) => src.frequency !== "monthly" && src.amount > 0 && !src.receivedMonths.includes(m))
     .reduce((sum, src) => sum + src.amount, 0);
 
+  // Un mois suivant repart du dernier point de la courbe du mois précédent
+  // (solde réel projeté), pas de sa balance prévisionnelle : un salaire versé
+  // fin de mois pour financer le mois suivant est déjà sur le compte.
+  const previousPoints = isFuture ? dailyProjection(s, shiftMonth(m, -1)) : [];
+  const startCash = previousPoints.length ? previousPoints[previousPoints.length - 1].balance : totals.cash;
+
   const points: DailyProjectionPoint[] = [];
   let committedCum = 0;
   let duesCum = 0;
@@ -1231,7 +1237,7 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
       });
     }
 
-    const dayBalance = totals.cash - committedCum - duesCum - variableCumTotal + incomeCum + endAdjust;
+    const dayBalance = startCash - committedCum - duesCum - variableCumTotal + incomeCum + endAdjust;
     points.push({ date, balance: dayBalance, real: false, items });
   }
 

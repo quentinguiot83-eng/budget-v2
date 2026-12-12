@@ -3,11 +3,16 @@ import {
   CartesianGrid, Line, ComposedChart, ReferenceDot, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { money, today, type DailyProjectionPoint } from "./engine";
+import { dateLabel, money, today, type DailyProjectionPoint } from "./engine";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 type ChartPoint = { date: string; day: number; real: number | null; projected: number | null };
 type Hover = { activeTooltipIndex?: number | string | null };
+
+// Insécables : l'axe ne doit jamais renvoyer « € » à la ligne.
+const axisEuros = (cents: number) => new Intl.NumberFormat("fr-FR", {
+  notation: "compact", maximumFractionDigits: 2,
+}).format(Math.round(cents / 100)).replace(/\s/g, " ") + " €";
 
 const weekday = (date: string) => new Intl.DateTimeFormat("fr-FR", { weekday: "long" })
   .format(new Date(date + "T12:00:00"));
@@ -65,6 +70,10 @@ export default function MonthBalanceChart({ points }: { points: DailyProjectionP
 
   return (
     <div className="month-balance-chart">
+      <div className="month-balance-chart-lowest" aria-live="polite">
+        <span className="ws-muted">{active.real ? "Solde" : "Solde prévu"} · {dateLabel(active.date)}</span>
+        <strong className={active.balance < 0 ? "ws-negative" : undefined}>{money(active.balance)}</strong>
+      </div>
       <div className="month-balance-chart-plot" role="slider" tabIndex={0}
         aria-label="Parcourir les jours du mois" aria-valuemin={0} aria-valuemax={points.length - 1}
         aria-valuenow={index} aria-valuetext={weekday(active.date) + " " + active.date.slice(8, 10)}
@@ -75,7 +84,7 @@ export default function MonthBalanceChart({ points }: { points: DailyProjectionP
             <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
             <XAxis dataKey="day" ticks={ticks} tickLine={false} axisLine={false}
               tick={{ fill: "var(--muted)", fontSize: 10 }} />
-            <YAxis width={52} tickFormatter={(v) => Math.round(Number(v) / 100) + " €"}
+            <YAxis width={52} tickFormatter={(v) => axisEuros(Number(v))}
               tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} />
             <Tooltip content={() => null} isAnimationActive={false} />
             {todayIndex >= 0 && <ReferenceLine x={data[todayIndex].day} stroke="var(--muted)" strokeOpacity={0.5} strokeDasharray="2 4" />}
@@ -98,7 +107,7 @@ export default function MonthBalanceChart({ points }: { points: DailyProjectionP
         <div className="month-balance-chart-day-label">
           <strong>{weekday(active.date).replace(/^./, (c) => c.toUpperCase())} {Number(active.date.slice(8, 10))}</strong>
           <span className={dayChange < 0 ? "negative-money" : dayChange > 0 ? "positive-money" : "muted"}>
-            {dayChange === 0 ? "Aucun mouvement" : money(dayChange)}
+            {dayChange === 0 ? "Aucun mouvement" : "Mouvements du jour : " + money(dayChange)}
           </span>
         </div>
         <button type="button" className="icon" aria-label="Jour suivant" disabled={index >= points.length - 1}
