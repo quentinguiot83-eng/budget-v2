@@ -23,6 +23,7 @@ import {
   shiftMonth,
   dateAt,
   dailyProjection,
+  markIncomeSourceReceived,
 } from "./engine";
 import {
   personalProjection,
@@ -351,6 +352,46 @@ test("projection quotidienne : des revenus habituels confirmés n'apparaissent p
     assert.ok(day27After.items.some((i) => i.title === "Salaire Manue" && i.amount === 246000));
     assert.equal(pointsAfter[pointsAfter.length - 1].balance, monthEndAvailable(s, m).available);
   }
+});
+test("revenu habituel reçu : marqué pour le mois où il tombe, rappel global synchronisé si tous le sont", () => {
+  const s = fixture();
+  const m = month();
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] },
+    { id: "n", name: "Salaire Manue", amount: 246000, day: 27, frequency: "monthly", receivedMonths: [] },
+  ];
+  s.salaryReceivedMonths = [];
+  markIncomeSourceReceived(s, "q", m);
+  assert.deepEqual(s.incomeSources.find((x) => x.id === "q")!.receivedMonths, [m]);
+  assert.deepEqual(s.incomeSources.find((x) => x.id === "n")!.receivedMonths, []);
+  // Un seul des deux revenus confirmé : le rappel global reste actif.
+  assert.ok(!s.salaryReceivedMonths!.includes(m));
+
+  markIncomeSourceReceived(s, "n", m);
+  // Les deux sont confirmés pour ce mois : le rappel global l'est aussi.
+  assert.ok(s.salaryReceivedMonths!.includes(m));
+
+  // Idempotent : une deuxième confirmation du même revenu n'ajoute rien en double.
+  markIncomeSourceReceived(s, "q", m);
+  assert.deepEqual(s.incomeSources.find((x) => x.id === "q")!.receivedMonths, [m]);
+
+  // Un identifiant inconnu est ignoré sans effet.
+  const before = JSON.stringify(s.incomeSources);
+  markIncomeSourceReceived(s, "inconnu", m);
+  assert.equal(JSON.stringify(s.incomeSources), before);
+});
+test("revenu habituel reçu : confirmer un mois ne retire pas la confirmation d'un autre mois", () => {
+  const s = fixture();
+  const m = month();
+  const m1 = shiftMonth(m, 1);
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [m] },
+  ];
+  s.salaryReceivedMonths = [m];
+  // Un salaire versé en avance pour le mois suivant, daté dans celui-ci.
+  markIncomeSourceReceived(s, "q", m1);
+  assert.deepEqual(s.incomeSources[0].receivedMonths, [m, m1]);
+  assert.ok(s.salaryReceivedMonths!.includes(m) && s.salaryReceivedMonths!.includes(m1));
 });
 test("disponible : budget variable restant réservé, sans double déduction", (t) => {
   const s = fixture();
