@@ -101,6 +101,43 @@ test("disponible : balance prévue en fin de mois, stable tant que tout se passe
     description: "Imprévu", account: "current" });
   assert.equal(monthEndAvailable(s).available, start.available - 5000);
 });
+test("disponible : les mois suivants partent de la balance prévue du mois précédent", () => {
+  const s = fixture();
+  const m0 = month();
+  const m1 = shiftMonth(m0, 1);
+  const m2 = shiftMonth(m0, 2);
+  const current = monthEndAvailable(s, m0);
+  // Rien n'a encore eu lieu pour ces mois-là : le solde de départ est la
+  // balance prévue du mois d'avant, pas le solde réel d'aujourd'hui.
+  assert.equal(monthEndAvailable(s, m1).cash, current.available);
+  assert.equal(monthEndAvailable(s, m2).cash, monthEndAvailable(s, m1).available);
+  // Même estimation reconduite chaque mois (fixture) : la balance se répète.
+  assert.equal(monthEndAvailable(s, m1).available, current.available);
+
+  // Une charge fixe propre au mois suivant s'y réserve, pas dans le mois en cours
+  // ; l'épargne du mois suivant l'absorbe automatiquement, donc la balance
+  // prévue reste stable (même logique que pour le mois en cours).
+  s.rules = [{ id: "rent", name: "Loyer", account: "current", category: "food",
+    amount: 10000, start: dateAt(m1, 1), interval: 1, count: 1, kind: "fixed" }];
+  assert.equal(monthEndAvailable(s, m0).fixed, 0);
+  assert.equal(monthEndAvailable(s, m1).fixed, 10000);
+  assert.equal(monthEndAvailable(s, m1).available, current.available);
+});
+test("disponible : une échéance en retard du mois en cours n'est pas déduite deux fois du mois suivant", () => {
+  const s = fixture();
+  const m0 = month();
+  const m1 = shiftMonth(m0, 1);
+  s.rules = [{ id: "energy", name: "Énergie", account: "current", category: "food",
+    amount: 5000, start: dateAt(m0, 1), interval: 1, count: 1, kind: "fixed" }];
+  const current = monthEndAvailable(s, m0);
+  assert.equal(current.fixed, 5000);
+  // Le mois en cours a déjà réservé cette échéance en retard dans son propre
+  // disponible ; le mois suivant part de ce disponible et ne doit pas la
+  // reprendre une seconde fois dans son propre « fixed ».
+  const next = monthEndAvailable(s, m1);
+  assert.equal(next.cash, current.available);
+  assert.equal(next.fixed, 0);
+});
 test("disponible : payer une échéance ou l'épargne ne les déduit pas deux fois", () => {
   const s = fixture();
   const date = today();

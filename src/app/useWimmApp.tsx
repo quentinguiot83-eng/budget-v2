@@ -137,7 +137,7 @@ function useWimmCore() {
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
   const availableDate = today();
-  const availableThisMonth = useMemo(() => monthEndAvailable(s), [s, availableDate]);
+  const availableThisMonth = useMemo(() => monthEndAvailable(s, selectedMonth), [s, selectedMonth, availableDate]);
   const exceededBudgets = useMemo(() => budgetOverruns(s, selectedMonth), [s, selectedMonth, availableDate]);
   const repeatedBudgetAlerts = useMemo(() => consecutiveBudgetOverruns(s, month(availableDate)), [s, availableDate]);
   const interestReviewYear = Number(availableDate.slice(0, 4)) - 1;
