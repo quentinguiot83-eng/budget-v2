@@ -358,7 +358,8 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
       "Calcul de la capacité d’épargne",
       <>
         <p className="muted capacity-intro">
-          Estimation pour {monthLabel(selectedMonth)} : tes revenus prévus, moins les charges fixes et les budgets variables.
+          Estimation pour {monthLabel(selectedMonth)} : revenus prévus, moins charges fixes et budgets variables.
+          Ce n’est pas le solde disponible sur tes comptes.
         </p>
 
         <div className="capacity-summary">
@@ -367,11 +368,6 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
           <Row title="Budgets variables" value={"− " + displayMoney(totals.variable)} />
           <Row title="Capacité d’épargne estimée" value={displayMoney(capacityUsed)} />
         </div>
-
-        <p className="muted capacity-hint">
-          Ce montant est une prévision, pas le solde disponible sur tes comptes.
-          Les revenus estimés sont pris en compte même s’ils n’ont pas encore été reçus.
-        </p>
 
         <details className="capacity-detail-toggle">
           <summary>
@@ -396,11 +392,6 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
                   value={displayMoney(categoryVariableBudget(c))}
                 />
               ))}
-            <p className="muted">
-              Les charges ne sont déduites qu’une fois. Les virements entre comptes
-              et les dépenses de voyage ne sont pas comptés comme des dépenses
-              courantes.
-            </p>
           </div>
         </details>
       </>,
