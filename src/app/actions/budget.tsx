@@ -318,31 +318,29 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
   }
   function availableInfoButton() {
     const a = availableThisMonth;
-    return (<button type="button" className="ws-info" aria-label="Informations : Disponible jusqu’à la fin du mois" onClick={() => explain(
-            "Calcul du disponible jusqu’à la fin du mois",
+    return (<button type="button" className="ws-info" aria-label="Informations : Balance prévisionnelle du mois" onClick={() => explain(
+            "Calcul de la balance prévisionnelle du mois",
             <>
-              <p>Après les paiements à venir, les budgets variables restants, les projets du mois et l’épargne à effectuer.</p>
-              <p>Calcul au {dateLabel(today())} · jusqu’au {dateLabel(a.end)}</p>
+              <p>Ce qu’il devrait rester sur tes comptes courants le {dateLabel(a.end)}, si le mois se déroule comme prévu : revenus, charges, budgets et épargne.</p>
+              <p>Calcul au {dateLabel(today())}</p>
               <Row title="Solde actuel des comptes courants" value={money(a.cash)} />
+              <Row title="Revenus encore attendus ce mois" value={"+ " + money(a.remainingIncome)} />
               <Row title="Charges et échéances encore à payer" value={"− " + money(a.fixed)} />
               {a.pending.map((d) => <Row key={d.key} title={d.rule.name}
                 sub={`${dateLabel(d.date)}${d.date < today() ? " · en retard" : ""}`}
                 value={money(d.rule.amount)} />)}
               <Row title="Sorties déjà saisies avec une date future" value={"− " + money(a.committed)} />
-              <Row title="Revenus réservés aux mois suivants" value={"− " + money(a.futureIncome)} />
               <Row title="Budgets variables restants (courses, sorties…)" value={"− " + money(a.variableRemaining)} />
               <Row title="Épargne restant à verser" value={"− " + money(a.savings)} />
               <Row title="Projets à financer ce mois sur le compte courant" value={"− " + money(a.projectReserve)} />
               {a.projects.filter((p) => p.amount > 0).map((p) => <Row key={p.project.id}
                 title={p.project.name} sub={dateLabel(p.project.date)} value={money(p.amount)} />)}
-              <Row title="Disponible jusqu’à la fin du mois" value={money(a.available)} />
+              <Row title="Balance prévisionnelle du mois" value={money(a.available)} />
               <p>Les opérations déjà payées sont dans le solde et ne sont pas déduites une deuxième fois.
-                Les revenus futurs et remboursements attendus ne sont pas ajoutés tant qu’ils ne sont pas reçus.
+                Les revenus encore attendus suivent ton estimation habituelle (Réglages → Revenus) tant que le mois n’est pas terminé.
                 Les échéances annuelles et trimestrielles sont réservées uniquement à leur échéance.</p>
-              <p>Ce montant correspond à ce qu’il reste une fois tes budgets variables couverts :
-                tu peux le dépenser sur autre chose sans toucher aux courses ou sorties déjà prévues.
-                Les dépenses non saisies ne peuvent pas être anticipées. Le solde dépend de tes saisies dans Wimm.</p>
-              {!a.hasRealIncome && <p>L’épargne sera réservée après la saisie des revenus affectés à ce mois.</p>}
+              <p>Ce montant ne bouge pas quand une opération prévue se produit (un salaire arrive, une facture est payée,
+                un virement d’épargne est fait) : seul un imprévu le fait varier. Le solde dépend de tes saisies dans Wimm.</p>
             </>,
           )}><Info size={17} /></button>);
   }
@@ -350,15 +348,14 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
 
   function availablePanel() {
     const a = availableThisMonth;
-    if (selectedMonth !== month() || !current) return null;
+    if (selectedMonth < month() || !current) return null;
     return <section className={`card available-card${a.available < 0 ? " available-card-warning" : ""}`}>
       <div className="section-head"><div className="block-title">
-        <h2>Disponible jusqu’à la fin du mois</h2>{availableInfoButton()}
+        <h2>Balance prévisionnelle du mois</h2>{availableInfoButton()}
       </div></div>
       <strong className={`large${a.available < 0 ? " negative" : ""}`}>{money(a.available)}</strong>
-      <small className="available-card-caption">Après les échéances, les budgets variables et l’épargne prévus</small>
+      <small className="available-card-caption">Solde prévu sur tes comptes courants si le mois se déroule comme prévu</small>
       {a.available < 0 && <p className="negative">Il manque {money(-a.available)} pour couvrir les sommes réservées.</p>}
-      {!a.hasRealIncome && <p className="muted">Épargne non encore réservée : aucun revenu affecté à ce mois n’a été saisi.</p>}
     </section>;
   }
 

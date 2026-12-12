@@ -928,18 +928,43 @@ export function balance(s: State, id: string, until = today()) {
 
 // Trésorerie réellement utilisable pour les dépenses variables du mois courant.
 // Les réserves ne créent aucun mouvement bancaire.
-export function monthEndAvailable(s: State) {
-  const now = today();
-  const m = month(now);
+/**
+ * Balance prévisionnelle de fin de mois : solde réel (mois en cours) ou
+ * balance prévue du mois précédent (mois suivant, où rien n'a encore eu
+ * lieu), plus ce que le mois m doit encore recevoir et dépenser.
+ */
+export function monthEndAvailable(s: State, m: string = month()): {
+  cash: number;
+  fixed: number;
+  pending: Due[];
+  committed: number;
+  remainingIncome: number;
+  savings: number;
+  projects: { project: Project; amount: number }[];
+  projectReserve: number;
+  variableRemaining: number;
+  available: number;
+  end: string;
+} {
+  const isFuture = m > month();
   const end = dateAt(m, 31);
+  // Pour un mois suivant, rien ne s'est encore passé : la coupure se place
+  // juste avant son premier jour, et le solde part de la balance prévue du
+  // mois précédent plutôt que du solde réel d'aujourd'hui.
+  const asOf = isFuture ? previousDate(dateAt(m, 1)) : today();
   const accounts = s.accounts.filter(
-    (a) => a.group === "current" && !a.archived && a.date <= now,
+    (a) => a.group === "current" && !a.archived && a.date <= asOf,
   );
   const ids = new Set(accounts.map((a) => a.id));
-  const cash = accounts.reduce((sum, a) => sum + balance(s, a.id, now), 0);
+  const cash = isFuture
+    ? monthEndAvailable(s, shiftMonth(m, -1)).available
+    : accounts.reduce((sum, a) => sum + balance(s, a.id, asOf), 0);
 
   const pending: Due[] = [];
-  let cursor = s.rules.map((r) => month(r.start)).sort()[0] || m;
+  // Pour un mois suivant, les échéances en retard des mois précédents sont déjà
+  // reprises dans le solde de départ (`cash`, chaîné depuis leur disponible) :
+  // ne pas les recompter ici, sous peine de les déduire deux fois.
+  let cursor = isFuture ? m : s.rules.map((r) => month(r.start)).sort()[0] || m;
   while (cursor <= m) {
     pending.push(...dues(s, cursor).filter(
       (d) => ids.has(d.rule.account) && d.rule.kind !== "repay" &&
@@ -951,32 +976,23 @@ export function monthEndAvailable(s: State) {
 
   // Un paiement enregistré avec une date future n'est pas encore dans le solde.
   // Réserver sa sortie nette ; un virement entre comptes courants est neutre.
-  const future = s.transactions.filter((t) => t.date > now && t.date <= end);
+  const future = s.transactions.filter((t) => t.date > asOf && t.date <= end);
   const committed = future.reduce((sum, t) => {
     if (!ids.has(t.account) || ids.has(t.to || "")) return sum;
     if (t.type === "income" || t.type === "repay") return sum;
     return sum + (t.type === "adjust" ? Math.max(0, -t.amount) : t.amount);
   }, 0);
 
-  const reservedIncome = s.transactions.filter((t) => {
-    const a = accounts.find((a) => a.id === t.account);
-    return a && t.type === "income" && t.date >= a.date && t.date <= now &&
-      incomeBudgetMonth(t) > m;
-  }).reduce((sum, t) => sum + t.amount, 0);
-
-  // Une épargne ou échéance du mois suivant prépayée consomme déjà sa réserve.
-  const prepaid = s.transactions.filter((t) => {
-    const a = accounts.find((a) => a.id === t.account);
-    if (!a || t.date < a.date || t.date > end || ids.has(t.to || "")) return false;
-    return (t.type === "transfer" && !!t.savingMonth && t.savingMonth > m) ||
-      (t.type === "expense" && !!t.dueKey && month(t.dueKey.slice(-10)) > m);
-  }).reduce((sum, t) => sum + t.amount, 0);
-  const futureIncome = Math.max(0, reservedIncome - prepaid);
-
   const monthly = stats(s, m);
-  const target = monthly.salaryIncome > 0
-    ? Object.values(monthlyPlan(s, m).amounts).reduce((sum, n) => sum + n, 0)
-    : 0;
+
+  // Revenus encore attendus ce mois-ci, d'après l'estimation habituelle
+  // (Réglages → Revenus) ou la prévision figée : un salaire déjà reçu mais
+  // affecté au mois suivant reste compté, l'argent est réellement là.
+  const remainingIncome = Math.max(0, monthly.plannedIncome - monthly.income);
+  // Basé sur l'estimation dès le début du mois (comme monthlyPlan lui-même) :
+  // la balance prévue ne doit pas attendre un salaire réel pour intégrer
+  // l'épargne, sous peine de chuter d'un coup dès qu'il est saisi.
+  const target = Object.values(monthlyPlan(s, m).amounts).reduce((sum, n) => sum + n, 0);
   const plannedSavings = future.filter((t) => t.type === "transfer" &&
     t.savingMonth === m && ids.has(t.account) && !ids.has(t.to || ""),
   ).reduce((sum, t) => sum + t.amount, 0);
@@ -1012,9 +1028,9 @@ export function monthEndAvailable(s: State) {
     return sum + Math.max(0, budget(c, m) - spent);
   }, 0);
 
-  const available = cash - fixed - committed - futureIncome - savings - projectReserve - variableRemaining;
-  return { cash, fixed, pending, committed, futureIncome, savings,
-    projects, projectReserve, variableRemaining, available, end, hasRealIncome: monthly.income > 0 };
+  const available = cash + remainingIncome - fixed - committed - savings - projectReserve - variableRemaining;
+  return { cash, fixed, pending, committed, remainingIncome, savings,
+    projects, projectReserve, variableRemaining, available, end };
 }
 
 export function deposits(s: State, id: string) {

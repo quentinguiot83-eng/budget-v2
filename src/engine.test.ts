@@ -68,6 +68,76 @@ function fixture() {
   s.income = 400000;
   return s;
 }
+test("disponible : balance prévue en fin de mois, stable tant que tout se passe comme prévu", () => {
+  const s = fixture();
+  const m = month();
+  // Rien n'est encore arrivé ni dépensé ce mois-ci : la balance prévue
+  // s'appuie entièrement sur l'estimation habituelle (revenus, budgets,
+  // épargne), dès le premier jour du mois.
+  const start = monthEndAvailable(s);
+  assert.equal(start.remainingIncome, 400000);
+  assert.equal(start.savings, 360000);
+  assert.equal(start.available, 100000);
+
+  // Le salaire arrive : le solde augmente, le revenu encore attendu baisse
+  // d'autant — la balance prévue ne bouge pas.
+  s.transactions.push({ id: "salary", type: "income", amount: 400000, date: today(),
+    budgetMonth: m, description: "Salaire", account: "current" });
+  assert.equal(monthEndAvailable(s).available, start.available);
+
+  // Les courses du mois sont achetées comme prévu : solde et budget restant
+  // baissent de concert — toujours stable.
+  s.transactions.push({ id: "courses", type: "expense", amount: 30000, date: today(),
+    description: "Courses", account: "current", category: "food" });
+  assert.equal(monthEndAvailable(s).available, start.available);
+
+  // L'épargne du mois est versée comme prévu — stable, encore.
+  s.transactions.push({ id: "saving", type: "transfer", amount: 360000, date: today(),
+    description: "Épargne", account: "current", to: "save", savingMonth: m });
+  assert.equal(monthEndAvailable(s).available, start.available);
+
+  // Une dépense imprévue, elle, fait bien baisser la balance prévue.
+  s.transactions.push({ id: "surprise", type: "expense", amount: 5000, date: today(),
+    description: "Imprévu", account: "current" });
+  assert.equal(monthEndAvailable(s).available, start.available - 5000);
+});
+test("disponible : les mois suivants partent de la balance prévue du mois précédent", () => {
+  const s = fixture();
+  const m0 = month();
+  const m1 = shiftMonth(m0, 1);
+  const m2 = shiftMonth(m0, 2);
+  const current = monthEndAvailable(s, m0);
+  // Rien n'a encore eu lieu pour ces mois-là : le solde de départ est la
+  // balance prévue du mois d'avant, pas le solde réel d'aujourd'hui.
+  assert.equal(monthEndAvailable(s, m1).cash, current.available);
+  assert.equal(monthEndAvailable(s, m2).cash, monthEndAvailable(s, m1).available);
+  // Même estimation reconduite chaque mois (fixture) : la balance se répète.
+  assert.equal(monthEndAvailable(s, m1).available, current.available);
+
+  // Une charge fixe propre au mois suivant s'y réserve, pas dans le mois en cours
+  // ; l'épargne du mois suivant l'absorbe automatiquement, donc la balance
+  // prévue reste stable (même logique que pour le mois en cours).
+  s.rules = [{ id: "rent", name: "Loyer", account: "current", category: "food",
+    amount: 10000, start: dateAt(m1, 1), interval: 1, count: 1, kind: "fixed" }];
+  assert.equal(monthEndAvailable(s, m0).fixed, 0);
+  assert.equal(monthEndAvailable(s, m1).fixed, 10000);
+  assert.equal(monthEndAvailable(s, m1).available, current.available);
+});
+test("disponible : une échéance en retard du mois en cours n'est pas déduite deux fois du mois suivant", () => {
+  const s = fixture();
+  const m0 = month();
+  const m1 = shiftMonth(m0, 1);
+  s.rules = [{ id: "energy", name: "Énergie", account: "current", category: "food",
+    amount: 5000, start: dateAt(m0, 1), interval: 1, count: 1, kind: "fixed" }];
+  const current = monthEndAvailable(s, m0);
+  assert.equal(current.fixed, 5000);
+  // Le mois en cours a déjà réservé cette échéance en retard dans son propre
+  // disponible ; le mois suivant part de ce disponible et ne doit pas la
+  // reprendre une seconde fois dans son propre « fixed ».
+  const next = monthEndAvailable(s, m1);
+  assert.equal(next.cash, current.available);
+  assert.equal(next.fixed, 0);
+});
 test("disponible : payer une échéance ou l'épargne ne les déduit pas deux fois", () => {
   const s = fixture();
   const date = today();
@@ -91,25 +161,33 @@ test("disponible : payer une échéance ou l'épargne ne les déduit pas deux fo
   assert.equal(monthEndAvailable(s).savings, 250000);
   assert.equal(monthEndAvailable(s).available, before.available);
 });
-test("disponible : salaire du mois suivant réservé, estimation exclue, déficit visible", () => {
+test("disponible : salaire du mois suivant reçu en avance, et projet à financer", () => {
   const s = fixture();
+  // Perçu aujourd'hui mais affecté au budget du mois prochain : l'argent est
+  // réellement sur le compte, donc toujours compté ; l'estimation habituelle
+  // (400000, fixture) reste ce qu'on attend encore pour CE mois-ci.
   s.transactions.push({ id: "next-salary", type: "income", amount: 400000,
     date: today(), budgetMonth: shiftMonth(month(), 1), incomeType: "Salaire",
     description: "Salaire suivant", account: "current" });
   const a = monthEndAvailable(s);
-  assert.equal(a.futureIncome, 400000);
-  assert.equal(a.savings, 0);
-  assert.equal(a.available, 60000);
+  assert.equal(a.remainingIncome, 400000);
+  assert.equal(a.savings, 360000);
+  assert.equal(a.available, 500000);
+
+  // Un virement anticipé pour le mois prochain sort réellement de l'argent
+  // du compte ce mois-ci : le disponible baisse d'autant, pour de vrai.
   s.transactions.push({ id: "next-saving", type: "transfer", amount: 50000,
     date: today(), savingMonth: shiftMonth(month(), 1), account: "current",
     to: "save", description: "Épargne du mois suivant" });
-  assert.equal(monthEndAvailable(s).futureIncome, 350000);
-  assert.equal(monthEndAvailable(s).available, a.available);
+  const b = monthEndAvailable(s);
+  assert.equal(b.available, a.available - 50000);
+
+  // Un projet à financer ce mois-ci le réduit aussi ; soldé, il ne compte plus.
   s.projects.push({ id: "p", name: "Projet", type: "other", date: today(),
     amount: 120000, account: "current", active: true, settled: false });
-  assert.equal(monthEndAvailable(s).available, -60000);
+  assert.equal(monthEndAvailable(s).available, b.available - 120000);
   s.projects[0].settled = true;
-  assert.equal(monthEndAvailable(s).available, a.available);
+  assert.equal(monthEndAvailable(s).available, b.available);
 });
 test("disponible : budget variable restant réservé, sans double déduction", (t) => {
   const s = fixture();
@@ -117,7 +195,7 @@ test("disponible : budget variable restant réservé, sans double déduction", (
   const before = monthEndAvailable(s);
   // 40000 de budget « Courses » (fixture), rien dépensé : tout réservé.
   assert.equal(before.variableRemaining, 40000);
-  assert.equal(before.available, 60000);
+  assert.equal(before.available, 100000);
 
   // Une dépense courses déjà payée réduit d'autant le reste à réserver,
   // sans rien changer au total (le solde a déjà baissé du même montant).
@@ -579,7 +657,10 @@ test("épargne du mois : un remboursement seul ne déclenche pas le calcul réel
   assert.equal(monthly.salaryIncome, 0);
   // Sans salaire reçu, le plan reste basé sur l'estimation mensuelle.
   assert.equal(monthlyPlan(s, m).amounts.save, Math.max(0, monthly.capacity));
-  assert.equal(monthEndAvailable(s).savings, 0);
+  // Le disponible en fin de mois, lui, réserve l'épargne dès le début du mois
+  // sur cette même estimation : il ne doit pas attendre un salaire réel pour
+  // ne pas chuter d'un coup le jour où celui-ci est saisi.
+  assert.equal(monthEndAvailable(s).savings, Math.max(0, monthly.capacity));
 });
 
 test("mois budgétaire explicite du salaire", () => {

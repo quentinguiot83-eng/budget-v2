@@ -20,7 +20,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     totals, txDetails, txRows,
   } = view;
 
-  const showAvailable = selectedMonth === month() && !!current;
+  const showAvailable = selectedMonth >= month() && !!current;
   const available = availableThisMonth.available;
   const savingsGoal = totals.forecast?.savings ?? savingsTarget;
   const savingsToDo = !savingMonthMarkedDone && savingsGoal > totals.saved;
@@ -51,12 +51,10 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           <span className="ws-muted">Solde actuel · {dateLabel(today())}</span>
           {showAvailable && (
             <div className={`ws-highlight${available < 0 ? " is-negative" : ""}`} data-tour="home-available">
-              <span className="ws-head-title">Disponible jusqu’à la fin du mois {availableInfoButton()}</span>
+              <span className="ws-head-title">Balance prévisionnelle du mois {availableInfoButton()}</span>
               <span className={`ws-figure${available > 0 ? " ws-positive" : available < 0 ? " ws-negative" : ""}`}>{money(available)}</span>
             </div>
           )}
-          {showAvailable && !availableThisMonth.hasRealIncome &&
-            <p className="ws-muted">Les revenus du mois restent à renseigner pour calculer l’épargne réservée.</p>}
         </section>
       )}
 
