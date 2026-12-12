@@ -939,6 +939,7 @@ export function monthEndAvailable(s: State, m: string = month()): {
   pending: Due[];
   committed: number;
   remainingIncome: number;
+  futureIncome: number;
   savings: number;
   projects: { project: Project; amount: number }[];
   projectReserve: number;
@@ -983,12 +984,23 @@ export function monthEndAvailable(s: State, m: string = month()): {
     return sum + (t.type === "adjust" ? Math.max(0, -t.amount) : t.amount);
   }, 0);
 
+  // Un revenu déjà saisi avec une date future arrivera bien sur le compte
+  // avant la fin du mois (salaire du mois suivant versé en avance, par
+  // exemple) : son montant réel est ajouté, qu'il finance ce mois-ci ou non.
+  const futureIncome = future.reduce((sum, t) => {
+    if (!ids.has(t.account) || ids.has(t.to || "") || t.type !== "income") return sum;
+    return sum + t.amount;
+  }, 0);
+
   const monthly = stats(s, m);
 
-  // Revenus encore attendus ce mois-ci, d'après l'estimation habituelle
-  // (Réglages → Revenus) ou la prévision figée : un salaire déjà reçu mais
-  // affecté au mois suivant reste compté, l'argent est réellement là.
-  const remainingIncome = Math.max(0, monthly.plannedIncome - monthly.income);
+  // Revenus déjà saisis pour ce mois, reçus ou simplement datés plus tard :
+  // leur montant est connu, pas une estimation, donc ils réduisent d'autant
+  // l'estimation habituelle (Réglages → Revenus) ou la prévision figée.
+  const knownIncome = s.transactions.filter((t) =>
+    t.type === "income" && t.date <= end && incomeBudgetMonth(t) === m && ids.has(t.account),
+  ).reduce((sum, t) => sum + t.amount, 0);
+  const remainingIncome = Math.max(0, monthly.plannedIncome - knownIncome);
   // Basé sur l'estimation dès le début du mois (comme monthlyPlan lui-même) :
   // la balance prévue ne doit pas attendre un salaire réel pour intégrer
   // l'épargne, sous peine de chuter d'un coup dès qu'il est saisi.
@@ -1028,8 +1040,8 @@ export function monthEndAvailable(s: State, m: string = month()): {
     return sum + Math.max(0, budget(c, m) - spent);
   }, 0);
 
-  const available = cash + remainingIncome - fixed - committed - savings - projectReserve - variableRemaining;
-  return { cash, fixed, pending, committed, remainingIncome, savings,
+  const available = cash + remainingIncome + futureIncome - fixed - committed - savings - projectReserve - variableRemaining;
+  return { cash, fixed, pending, committed, remainingIncome, futureIncome, savings,
     projects, projectReserve, variableRemaining, available, end };
 }
 
@@ -1086,6 +1098,7 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   const points: DailyProjectionPoint[] = [];
   let committedCum = 0;
   let duesCum = 0;
+  let incomeCum = 0;
   let variableCumTotal = 0;
   const variableCumByCat = variableCategories.map(() => 0);
 
@@ -1102,7 +1115,14 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
     // Virements ou dépenses déjà saisis avec cette date future.
     s.transactions.filter((t) => t.date === date).forEach((t) => {
       if (!ids.has(t.account) || ids.has(t.to || "")) return;
-      if (t.type === "income" || t.type === "repay") return;
+      // Un revenu déjà saisi est réel à sa date, même s'il finance le mois
+      // suivant (ex. salaire versé en avance) : il n'attend pas la fin du mois.
+      if (t.type === "income") {
+        incomeCum += t.amount;
+        items.push({ title: t.description || "Revenu", amount: t.amount });
+        return;
+      }
+      if (t.type === "repay") return;
       const amount = t.type === "adjust" ? Math.max(0, -t.amount) : t.amount;
       if (amount <= 0) return;
       committedCum += amount;
@@ -1145,7 +1165,7 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
       });
     }
 
-    const dayBalance = totals.cash - committedCum - duesCum - variableCumTotal + endAdjust;
+    const dayBalance = totals.cash - committedCum - duesCum - variableCumTotal + incomeCum + endAdjust;
     points.push({ date, balance: dayBalance, real: false, items });
   }
 

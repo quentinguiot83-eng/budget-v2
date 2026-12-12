@@ -254,6 +254,58 @@ test("disponible : salaire du mois suivant reçu en avance, et projet à finance
   s.projects[0].settled = true;
   assert.equal(monthEndAvailable(s).available, b.available);
 });
+test("disponible : un revenu du mois suivant déjà daté dans le futur de ce mois compte sans attendre sa date", (t) => {
+  const s = fixture();
+  const m = month();
+  const futureDate = dateAt(m, 31);
+  if (futureDate === today()) { t.skip("dernier jour du mois"); return; }
+  const before = monthEndAvailable(s, m);
+  // Salaire du mois prochain versé en avance, daté dans le futur (pas encore
+  // sur le compte aujourd'hui) : l'argent arrivera bien avant la fin de ce
+  // mois-ci, même s'il ne compte pas dans l'estimation habituelle de ce mois.
+  s.transactions.push({ id: "next-salary-future", type: "income", amount: 400000,
+    date: futureDate, budgetMonth: shiftMonth(m, 1), incomeType: "Salaire",
+    description: "Salaire suivant", account: "current" });
+  const after = monthEndAvailable(s, m);
+  assert.equal(after.remainingIncome, before.remainingIncome);
+  assert.equal(after.available, before.available + 400000);
+});
+test("disponible : un revenu déjà compté en avance ne double pas quand le mois concerné est atteint", () => {
+  const s = fixture();
+  const m = month();
+  const m1 = shiftMonth(m, 1);
+  const m2 = shiftMonth(m, 2);
+  // Daté dans le mois suivant (m1), mais budgété pour celui d'après (m2).
+  s.transactions.push({ id: "future-salary", type: "income", amount: 400000,
+    date: dateAt(m1, 5), budgetMonth: m2, incomeType: "Salaire",
+    description: "Salaire futur", account: "current" });
+  const m1Totals = monthEndAvailable(s, m1);
+  // m1 reçoit l'argent (futureIncome) sans que ça réduise sa propre estimation.
+  assert.equal(m1Totals.remainingIncome, 400000);
+  // m2 l'attend déjà (connu), donc son estimation habituelle est déjà couverte :
+  // le disponible de m2 ne l'ajoute pas une deuxième fois.
+  const m2Totals = monthEndAvailable(s, m2);
+  assert.equal(m2Totals.remainingIncome, 0);
+  assert.equal(m2Totals.cash, m1Totals.available);
+  // Le disponible de m2 retombe sur son rythme habituel (même épargne et
+  // budget variable que chaque mois) : le salaire n'est compté qu'une fois,
+  // déjà reflété dans son solde de départ.
+  assert.equal(m2Totals.available, 100000);
+});
+test("projection quotidienne : un revenu déjà daté apparaît à sa date, pas à la fin du mois", () => {
+  const s = fixture();
+  const m1 = shiftMonth(month(), 1);
+  s.transactions.push({ id: "future-salary", type: "income", amount: 400000,
+    date: dateAt(m1, 12), budgetMonth: shiftMonth(m1, 1), incomeType: "Salaire",
+    description: "Salaire du mois d'après", account: "current" });
+  const points = dailyProjection(s, m1);
+  const totals = monthEndAvailable(s, m1);
+  assert.equal(points[points.length - 1].balance, totals.available);
+  const day12 = points.find((p) => p.date === dateAt(m1, 12));
+  assert.ok(day12!.items.some((i) => i.title === "Salaire du mois d'après" && i.amount === 400000));
+  // Pas de double comptage sur le dernier jour.
+  assert.ok(!points[points.length - 1].items.some((i) => i.title === "Salaire du mois d'après"));
+});
 test("disponible : budget variable restant réservé, sans double déduction", (t) => {
   const s = fixture();
   const m = month();

@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth } from "../engine";
 import FirstSteps from "../FirstSteps";
 import { personalBalance } from "../personal";
@@ -21,6 +21,11 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     setTxCategoryFilter, setTxFilter,
     totals, txDetails, txRows,
   } = view;
+
+  const [chartOpen, setChartOpen] = useState(false);
+  const lowestPoint = monthBalancePoints.reduce(
+    (min, p) => p.balance < min.balance ? p : min, monthBalancePoints[0],
+  );
 
   const showAvailable = selectedMonth >= month() && !!current;
   const available = availableThisMonth.available;
@@ -60,17 +65,22 @@ export default function HomeScreen({ view }: { view: WimmView }) {
         </section>
       )}
 
-      {homeMonthSections.showAccountBalances && !!current && (
-        <details className="ws-card ws-collapsible" open aria-label="Évolution du solde sur le mois">
+      {homeMonthSections.showAccountBalances && !!current && !!lowestPoint && (
+        <details className="ws-card ws-collapsible" aria-label="Évolution du solde sur le mois"
+          onToggle={e => setChartOpen(e.currentTarget.open)}>
           <summary>
             <div className="ws-head">
               <span className="ws-head-title"><h2 className="ws-card-title">Évolution du compte</h2></span>
               <ChevronDown size={20} className="ws-chevron ws-collapse-icon" aria-hidden="true"/>
             </div>
+            <div className="month-balance-chart-lowest">
+              <span className="ws-muted">Point le plus bas · {dateLabel(lowestPoint.date)}</span>
+              <strong className={lowestPoint.balance < 0 ? "ws-negative" : undefined}>{money(lowestPoint.balance)}</strong>
+            </div>
           </summary>
-          <Suspense fallback={<div className="chart-loading"/>}>
+          {chartOpen && <Suspense fallback={<div className="chart-loading"/>}>
             <LazyMonthBalanceChart points={monthBalancePoints}/>
-          </Suspense>
+          </Suspense>}
         </details>
       )}
 
