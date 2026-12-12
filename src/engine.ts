@@ -1033,6 +1033,125 @@ export function monthEndAvailable(s: State, m: string = month()): {
     projects, projectReserve, variableRemaining, available, end };
 }
 
+export type DailyProjectionItem = { title: string; sub?: string; amount: number };
+export type DailyProjectionPoint = { date: string; balance: number; real: boolean; items: DailyProjectionItem[] };
+
+/**
+ * Évolution jour par jour du solde des comptes courants sur le mois m :
+ * réelle jusqu'à aujourd'hui, puis projetée (échéances à leur date, virements
+ * déjà programmés, budgets variables restants répartis à parts égales sur
+ * les jours restants). Rejoint exactement `monthEndAvailable(s, m).available`
+ * au dernier jour, puisque chaque terme de ce calcul y est réparti une fois.
+ */
+export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
+  const totals = monthEndAvailable(s, m);
+  const end = totals.end;
+  const lastDay = Number(end.slice(8, 10));
+  const isFuture = m > month();
+  const isPast = m < month();
+  const realCutoffDay = isPast ? lastDay : isFuture ? 0 : Number(today().slice(8, 10));
+  const numProjectedDays = lastDay - realCutoffDay;
+  const firstProjectedDate = dateAt(m, realCutoffDay + 1);
+  const asOf = isFuture ? previousDate(dateAt(m, 1)) : today();
+
+  const accounts = s.accounts.filter((a) => a.group === "current" && !a.archived && a.date <= asOf);
+  const ids = new Set(accounts.map((a) => a.id));
+  const real = (date: string) => accounts.reduce((sum, a) => sum + balance(s, a.id, date), 0);
+  // Mouvements réels d'un jour donné : net sur les comptes courants, même
+  // signe que `balance()` ; les virements internes entre comptes courants
+  // sont neutres et exclus.
+  const realItems = (date: string): DailyProjectionItem[] => s.transactions
+    .filter((t) => t.date === date && (ids.has(t.account) || ids.has(t.to || "")))
+    .map((t) => {
+      let amount = 0;
+      if (ids.has(t.to || "")) amount += t.amount;
+      if (ids.has(t.account)) {
+        amount += ["income", "repay", "adjust", "interest"].includes(t.type) ? t.amount : -t.amount;
+      }
+      return { title: t.description || "Opération", amount };
+    })
+    .filter((i) => i.amount !== 0);
+
+  const variableCategories = s.categories
+    .filter((c) => !c.personalOwner && !personalAccountForCategory(s, c.id))
+    .map((c) => {
+      const spent = s.transactions.filter((t) =>
+        t.type === "expense" && t.category === c.id && !t.trip && !t.fixed &&
+        month(t.date) === m && ids.has(t.account),
+      ).reduce((n, t) => n + t.amount, 0);
+      return { category: c, remaining: Math.max(0, budget(c, m) - spent) };
+    })
+    .filter((c) => c.remaining > 0);
+
+  const points: DailyProjectionPoint[] = [];
+  let committedCum = 0;
+  let duesCum = 0;
+  let variableCumTotal = 0;
+  const variableCumByCat = variableCategories.map(() => 0);
+
+  for (let day = 1; day <= lastDay; day++) {
+    const date = dateAt(m, day);
+    if (day <= realCutoffDay) {
+      points.push({ date, balance: real(date), real: true, items: realItems(date) });
+      continue;
+    }
+
+    const items: DailyProjectionItem[] = [];
+    const k = day - realCutoffDay;
+
+    // Virements ou dépenses déjà saisis avec cette date future.
+    s.transactions.filter((t) => t.date === date).forEach((t) => {
+      if (!ids.has(t.account) || ids.has(t.to || "")) return;
+      if (t.type === "income" || t.type === "repay") return;
+      const amount = t.type === "adjust" ? Math.max(0, -t.amount) : t.amount;
+      if (amount <= 0) return;
+      committedCum += amount;
+      items.push({ title: t.description || "Opération programmée", amount: -amount });
+    });
+
+    // Échéances à leur date, ou dès le premier jour projeté si en retard.
+    totals.pending.forEach((d) => {
+      const effective = d.date < firstProjectedDate ? firstProjectedDate : d.date;
+      if (effective !== date) return;
+      duesCum += d.rule.amount;
+      items.push({ title: d.rule.name, sub: d.date < today() ? "En retard" : undefined, amount: -d.rule.amount });
+    });
+
+    // Budgets variables restants, répartis à parts égales sur les jours restants.
+    variableCategories.forEach((c, i) => {
+      const cum = numProjectedDays > 0 ? Math.round(c.remaining * k / numProjectedDays) : c.remaining;
+      const dayAmount = cum - variableCumByCat[i];
+      variableCumByCat[i] = cum;
+      variableCumTotal += dayAmount;
+      if (dayAmount > 0) {
+        items.push({ title: c.category.name, sub: "Par jour · " + money(c.remaining) + " restants", amount: -dayAmount });
+      }
+    });
+
+    // Revenus, épargne et projets : pas de date précise, reportés au dernier jour.
+    let endAdjust = 0;
+    if (day === lastDay) {
+      if (totals.remainingIncome > 0) {
+        items.push({ title: "Revenus restants", amount: totals.remainingIncome });
+        endAdjust += totals.remainingIncome;
+      }
+      if (totals.savings > 0) {
+        items.push({ title: "Épargne restant à verser", amount: -totals.savings });
+        endAdjust -= totals.savings;
+      }
+      totals.projects.filter((p) => p.amount > 0).forEach((p) => {
+        items.push({ title: p.project.name, amount: -p.amount });
+        endAdjust -= p.amount;
+      });
+    }
+
+    const dayBalance = totals.cash - committedCum - duesCum - variableCumTotal + endAdjust;
+    points.push({ date, balance: dayBalance, real: false, items });
+  }
+
+  return points;
+}
+
 export function deposits(s: State, id: string) {
 
   const a = s.accounts.find((a) => a.id === id)!;

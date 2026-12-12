@@ -14,6 +14,7 @@ export const GuidedJourney = deferred(() => import("../GuidedJourney"));
 
 export const LazyProjectionInteractive = lazy(() => import("../ProjectionInteractiveChart"));
 export const LazyPersonalProjectionChart = lazy(() => import("../PersonalProjectionChart"));
+export const LazyMonthBalanceChart = lazy(() => import("../MonthBalanceChart"));
 
 export type PersonalDoc = {
   state: PersonalState;

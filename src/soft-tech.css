@@ -357,6 +357,25 @@ button.block-info:focus-visible { outline: 2px solid currentColor; outline-offse
   .available-card .large { font-size: 1.95rem; }
 }
 
+/* Month balance card: day-by-day account evolution with a day browser. */
+.month-balance-chart { display: grid; gap: 14px; }
+.month-balance-chart-lowest { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.month-balance-chart-lowest strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.month-balance-chart-plot { height: 180px; min-width: 0; width: 100%; touch-action: pan-y; cursor: crosshair; }
+.month-balance-chart-plot:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 3px; border-radius: 8px; }
+.month-balance-chart-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
+.month-balance-chart-day-label { display: grid; gap: 2px; text-align: center; }
+.month-balance-chart-day-label strong { font-size: .88rem; }
+.month-balance-chart-day-label span { font-size: .78rem; font-variant-numeric: tabular-nums; }
+.month-balance-chart-items { display: grid; gap: 8px; }
+.month-balance-chart-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: .82rem; }
+.month-balance-chart-item-main { display: grid; gap: 1px; }
+.month-balance-chart-item-main > span:last-child { font-size: .72rem; color: var(--muted); }
+.month-balance-chart-item strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 560px) {
+  .month-balance-chart-plot { height: 160px; }
+}
+
 /* Résumés déplacés depuis l'accueil vers les pages auxquelles ils appartiennent. */
 
 

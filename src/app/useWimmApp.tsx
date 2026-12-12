@@ -5,7 +5,7 @@
 // domaine ; chacune reçoit le noyau et les fabriques précédentes.
 import { rpc, api } from "../api";
 import { type AppearanceMode, readAppearanceMode, applyAppearance } from "../appearance";
-import { month, emptyState, project, stats, isPersonalBudgetExpense, expenseBudgetMonth, today, monthEndAvailable, budgetOverruns, consecutiveBudgetOverruns, monthlyPlan } from "../engine";
+import { month, emptyState, project, stats, isPersonalBudgetExpense, expenseBudgetMonth, today, monthEndAvailable, dailyProjection, budgetOverruns, consecutiveBudgetOverruns, monthlyPlan } from "../engine";
 import { emptyPersonalState } from "../personal";
 import { useTripCoverUrls } from "../tripCovers";
 import type { Session } from "@supabase/supabase-js";
@@ -138,6 +138,7 @@ function useWimmCore() {
     .slice(0, 5);
   const availableDate = today();
   const availableThisMonth = useMemo(() => monthEndAvailable(s, selectedMonth), [s, selectedMonth, availableDate]);
+  const monthBalancePoints = useMemo(() => dailyProjection(s, selectedMonth), [s, selectedMonth]);
   const exceededBudgets = useMemo(() => budgetOverruns(s, selectedMonth), [s, selectedMonth, availableDate]);
   const repeatedBudgetAlerts = useMemo(() => consecutiveBudgetOverruns(s, month(availableDate)), [s, availableDate]);
   const interestReviewYear = Number(availableDate.slice(0, 4)) - 1;
@@ -316,7 +317,7 @@ function useWimmCore() {
     categoryOptions, coverUploading, current, desktopNavGroups, desktopQuickAddButtonRef,
     displayName, doc, docRef, error, exceededBudgets, expandedPersonalBudgets, fixedRemaining,
     historicalVariableOnly, interestDue, interestReviewYear, invite, isOwner, load, loading,
-    mobileNav, mobileQuickAddOpen, notice, personalDoc, personalDocRef,
+    mobileNav, mobileQuickAddOpen, monthBalancePoints, notice, personalDoc, personalDocRef,
     personalFiltersExpanded, personalOwnerId, personalProjectionMonths, personalTab,
     personalTransactionCategory, personalTransactionQuery, personalTransactionType, proEnabled,
     projectionData, ps, quickAddButtonRef, recentExpenses,
