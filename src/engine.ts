@@ -1077,9 +1077,11 @@ export type DailyProjectionPoint = { date: string; balance: number; real: boolea
 /**
  * Évolution jour par jour du solde des comptes courants sur le mois m :
  * réelle jusqu'à aujourd'hui, puis projetée (échéances à leur date, virements
- * déjà programmés, budgets variables restants répartis à parts égales sur
- * les jours restants). Rejoint exactement `monthEndAvailable(s, m).available`
- * au dernier jour, puisque chaque terme de ce calcul y est réparti une fois.
+ * déjà programmés, revenus habituels pas encore reçus à leur date, budgets
+ * variables restants répartis à parts égales sur les jours restants). Suit le
+ * solde bancaire réel, pas la balance prévisionnelle (budget disciplinée) de
+ * `monthEndAvailable` : un revenu qui finance le mois suivant y apparaît quand
+ * même dès qu'il arrive, donc le dernier jour peut différer de `.available`.
  */
 export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   const totals = monthEndAvailable(s, m);
@@ -1122,9 +1124,12 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
     .filter((c) => c.remaining > 0);
 
   // Revenus habituels (Réglages → Revenus) pas encore confirmés ce mois-ci :
-  // on ne change pas le total "Revenus restants" (déjà fiable, cf.
-  // monthEndAvailable), seulement le jour où il apparaît sur la courbe —
-  // à la date prévue plutôt qu'en bloc le dernier jour.
+  // le compte reçoit ce montant réel à sa date prévue dès qu'il tombe, qu'il
+  // finance le budget de ce mois-ci ou du suivant (ex. salaire versé le 27
+  // qui finance le mois suivant) — contrairement à la balance prévisionnelle
+  // (monthEndAvailable), qui elle reste disciplinée et exclut ce qui finance
+  // le mois suivant pour ne pas inciter à le dépenser par avance.
+  const monthly = stats(s, m);
   const pendingAnchors = (s.incomeSources ?? [])
     .filter((src) => src.frequency === "monthly" && src.amount > 0 && !src.receivedMonths.includes(m))
     .map((src) => {
@@ -1134,19 +1139,19 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   if (!s.incomeSources?.length && !(s.salaryReceivedMonths ?? []).includes(m)) {
     const date0 = dateAt(m, Math.min(31, Math.max(1, s.salaryDay ?? 27)));
     pendingAnchors.push({
-      label: "Revenu attendu", amount: totals.remainingIncome,
+      label: "Revenu attendu", amount: monthly.plannedIncome,
       date: date0 < firstProjectedDate ? firstProjectedDate : date0,
     });
   }
   const incomeByDate = new Map<string, { label: string; amount: number }[]>();
-  let anchoredIncome = 0;
-  pendingAnchors.forEach((a) => {
-    const amount = Math.max(0, Math.min(a.amount, totals.remainingIncome - anchoredIncome));
-    if (amount <= 0) return;
-    anchoredIncome += amount;
-    incomeByDate.set(a.date, [...(incomeByDate.get(a.date) ?? []), { label: a.label, amount }]);
+  pendingAnchors.filter((a) => a.amount > 0).forEach((a) => {
+    incomeByDate.set(a.date, [...(incomeByDate.get(a.date) ?? []), { label: a.label, amount: a.amount }]);
   });
-  const remainingIncomeAtEnd = totals.remainingIncome - anchoredIncome;
+  // Revenus habituels non mensuels (trimestriels, annuels) pas encore reçus :
+  // pas de date précise dans le mois, reportés en bloc en fin de mois.
+  const remainingIncomeAtEnd = (s.incomeSources ?? [])
+    .filter((src) => src.frequency !== "monthly" && src.amount > 0 && !src.receivedMonths.includes(m))
+    .reduce((sum, src) => sum + src.amount, 0);
 
   const points: DailyProjectionPoint[] = [];
   let committedCum = 0;

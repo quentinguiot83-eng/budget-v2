@@ -350,7 +350,41 @@ test("projection quotidienne : des revenus habituels confirmés n'apparaissent p
     const day27After = pointsAfter[salaryDay27Index];
     assert.ok(!day27After.items.some((i) => i.title === "Salaire Quentin"));
     assert.ok(day27After.items.some((i) => i.title === "Salaire Manue" && i.amount === 246000));
-    assert.equal(pointsAfter[pointsAfter.length - 1].balance, monthEndAvailable(s, m).available);
+    // La courbe suit le solde réel : cocher « déjà reçu » sans saisir de
+    // transaction ne fait pas entrer d'argent sur le compte, donc son
+    // dernier point baisse d'autant — contrairement à la balance
+    // prévisionnelle (budget), qui elle ne bouge pas tant qu'aucune
+    // transaction n'est saisie.
+    assert.equal(monthEndAvailable(s, m).available, totals.available);
+    assert.equal(pointsAfter[pointsAfter.length - 1].balance, totals.available - 154000);
+  }
+});
+test("projection quotidienne : un revenu qui finance le mois suivant apparaît quand même sur le compte à sa date", () => {
+  const s = fixture();
+  const m = month();
+  // Le salaire du 27 finance le mois suivant (réglage par défaut) : la
+  // balance prévisionnelle (budget) l'exclut donc du disponible de ce mois,
+  // mais l'argent arrive bel et bien sur le compte le 27.
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] },
+  ];
+  s.income = 154000;
+  // Un salaire du mois précédent, déjà reçu, finance déjà le budget de ce
+  // mois-ci : le disponible de ce mois ne compte donc plus aucun revenu
+  // restant, bien que le salaire du 27 ne soit pas encore arrivé.
+  s.transactions.push({ id: "prev-salary", type: "income", amount: 154000,
+    date: dateAt(shiftMonth(m, -1), 27), budgetMonth: m, incomeType: "Salaire",
+    description: "Salaire du mois précédent", account: "current" });
+  const totals = monthEndAvailable(s, m);
+  assert.equal(totals.remainingIncome, 0);
+  const points = dailyProjection(s, m);
+  const salaryDay27Index = Number(dateAt(m, 27).slice(8, 10)) - 1;
+  if (salaryDay27Index >= Number(today().slice(8, 10))) {
+    const day27 = points[salaryDay27Index];
+    assert.ok(day27.items.some((i) => i.title === "Salaire Quentin" && i.amount === 154000));
+    // La courbe (solde réel) encaisse ce revenu, contrairement à la balance
+    // prévisionnelle qui reste volontairement disciplinée.
+    assert.equal(points[points.length - 1].balance, totals.available + 154000);
   }
 });
 test("revenu habituel reçu : marqué pour le mois où il tombe, rappel global synchronisé si tous le sont", () => {
