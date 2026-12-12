@@ -3,7 +3,7 @@ import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInt
 import FirstSteps from "../FirstSteps";
 import { personalBalance } from "../personal";
 import { Row, Progress } from "../ui";
-import { Info, ChevronRight, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
+import { Info, ChevronRight, ChevronDown, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
 import type { WimmView } from "../app/buildView";
 import { LazyMonthBalanceChart } from "../app/shared";
 
@@ -61,12 +61,17 @@ export default function HomeScreen({ view }: { view: WimmView }) {
       )}
 
       {homeMonthSections.showAccountBalances && !!current && (
-        <section className="ws-card" aria-label="Évolution du solde sur le mois">
-          <div className="section-head"><h2 className="ws-card-title">Évolution du compte</h2></div>
+        <details className="ws-card ws-collapsible" open aria-label="Évolution du solde sur le mois">
+          <summary>
+            <div className="ws-head">
+              <span className="ws-head-title"><h2 className="ws-card-title">Évolution du compte</h2></span>
+              <ChevronDown size={20} className="ws-chevron ws-collapse-icon" aria-hidden="true"/>
+            </div>
+          </summary>
           <Suspense fallback={<div className="chart-loading"/>}>
             <LazyMonthBalanceChart points={monthBalancePoints}/>
           </Suspense>
-        </section>
+        </details>
       )}
 
       {homeMonthSections.showMonthlyReview && <section className="card home-monthly-report" aria-label={"Bilan financier de "+monthLabel(selectedMonth)}>
