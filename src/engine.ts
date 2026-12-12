@@ -1095,6 +1095,33 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
     })
     .filter((c) => c.remaining > 0);
 
+  // Revenus habituels (Réglages → Revenus) pas encore confirmés ce mois-ci :
+  // on ne change pas le total "Revenus restants" (déjà fiable, cf.
+  // monthEndAvailable), seulement le jour où il apparaît sur la courbe —
+  // à la date prévue plutôt qu'en bloc le dernier jour.
+  const pendingAnchors = (s.incomeSources ?? [])
+    .filter((src) => src.frequency === "monthly" && src.amount > 0 && !src.receivedMonths.includes(m))
+    .map((src) => {
+      const date0 = dateAt(m, src.day);
+      return { label: src.name || "Revenu attendu", amount: src.amount, date: date0 < firstProjectedDate ? firstProjectedDate : date0 };
+    });
+  if (!s.incomeSources?.length && !(s.salaryReceivedMonths ?? []).includes(m)) {
+    const date0 = dateAt(m, Math.min(31, Math.max(1, s.salaryDay ?? 27)));
+    pendingAnchors.push({
+      label: "Revenu attendu", amount: totals.remainingIncome,
+      date: date0 < firstProjectedDate ? firstProjectedDate : date0,
+    });
+  }
+  const incomeByDate = new Map<string, { label: string; amount: number }[]>();
+  let anchoredIncome = 0;
+  pendingAnchors.forEach((a) => {
+    const amount = Math.max(0, Math.min(a.amount, totals.remainingIncome - anchoredIncome));
+    if (amount <= 0) return;
+    anchoredIncome += amount;
+    incomeByDate.set(a.date, [...(incomeByDate.get(a.date) ?? []), { label: a.label, amount }]);
+  });
+  const remainingIncomeAtEnd = totals.remainingIncome - anchoredIncome;
+
   const points: DailyProjectionPoint[] = [];
   let committedCum = 0;
   let duesCum = 0;
@@ -1148,12 +1175,20 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
       }
     });
 
-    // Revenus, épargne et projets : pas de date précise, reportés au dernier jour.
+    // Revenus récurrents pas encore confirmés, à leur date prévue : comme un
+    // revenu déjà daté, ce montant reste acquis les jours suivants.
+    (incomeByDate.get(date) ?? []).forEach((a) => {
+      items.push({ title: a.label, sub: "Prévu, à confirmer", amount: a.amount });
+      incomeCum += a.amount;
+    });
+
+    // Revenus restants sans date précise, épargne et projets : reportés au
+    // dernier jour.
     let endAdjust = 0;
     if (day === lastDay) {
-      if (totals.remainingIncome > 0) {
-        items.push({ title: "Revenus restants", amount: totals.remainingIncome });
-        endAdjust += totals.remainingIncome;
+      if (remainingIncomeAtEnd > 0) {
+        items.push({ title: "Revenus restants", amount: remainingIncomeAtEnd });
+        endAdjust += remainingIncomeAtEnd;
       }
       if (totals.savings > 0) {
         items.push({ title: "Épargne restant à verser", amount: -totals.savings });

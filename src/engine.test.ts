@@ -306,6 +306,52 @@ test("projection quotidienne : un revenu déjà daté apparaît à sa date, pas 
   // Pas de double comptage sur le dernier jour.
   assert.ok(!points[points.length - 1].items.some((i) => i.title === "Salaire du mois d'après"));
 });
+test("projection quotidienne : le salaire pas encore confirmé apparaît à son jour habituel, pas à la fin du mois", () => {
+  const s = fixture();
+  const m = month();
+  // Fixture : salaryDay par défaut (27), salaire pas encore reçu ce mois-ci.
+  const salaryDay = Math.min(31, Math.max(1, s.salaryDay ?? 27));
+  const points = dailyProjection(s, m);
+  const totals = monthEndAvailable(s, m);
+  // Le total final ne change pas : seul l'endroit où il apparaît change.
+  assert.equal(points[points.length - 1].balance, totals.available);
+  const salaryDate = dateAt(m, salaryDay);
+  const salaryIndex = points.findIndex((p) => p.date === salaryDate);
+  if (salaryIndex >= Number(today().slice(8, 10))) {
+    assert.ok(points[salaryIndex].items.some(
+      (i) => i.title === "Revenu attendu" && i.amount === totals.remainingIncome,
+    ));
+    // Pas une deuxième fois en fin de mois.
+    assert.ok(!points[points.length - 1].items.some((i) => i.title === "Revenus restants"));
+  }
+});
+test("projection quotidienne : des revenus habituels confirmés n'apparaissent plus comme à venir", () => {
+  const s = fixture();
+  const m = month();
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] },
+    { id: "n", name: "Salaire Manue", amount: 246000, day: 27, frequency: "monthly", receivedMonths: [] },
+  ];
+  s.income = 400000;
+  const totals = monthEndAvailable(s, m);
+  const points = dailyProjection(s, m);
+  assert.equal(points[points.length - 1].balance, totals.available);
+  const salaryDay27Index = Number(dateAt(m, 27).slice(8, 10)) - 1;
+  if (salaryDay27Index >= Number(today().slice(8, 10))) {
+    const day27 = points[salaryDay27Index];
+    assert.ok(day27.items.some((i) => i.title === "Salaire Quentin" && i.amount === 154000));
+    assert.ok(day27.items.some((i) => i.title === "Salaire Manue" && i.amount === 246000));
+
+    // Une fois confirmé pour ce mois, ce revenu ne doit plus être projeté à
+    // son jour habituel : il attend d'être réellement saisi comme avant.
+    s.incomeSources[0].receivedMonths = [m];
+    const pointsAfter = dailyProjection(s, m);
+    const day27After = pointsAfter[salaryDay27Index];
+    assert.ok(!day27After.items.some((i) => i.title === "Salaire Quentin"));
+    assert.ok(day27After.items.some((i) => i.title === "Salaire Manue" && i.amount === 246000));
+    assert.equal(pointsAfter[pointsAfter.length - 1].balance, monthEndAvailable(s, m).available);
+  }
+});
 test("disponible : budget variable restant réservé, sans double déduction", (t) => {
   const s = fixture();
   const m = month();
