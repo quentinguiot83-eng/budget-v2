@@ -324,6 +324,7 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
               <p>Ce qu’il devrait rester sur tes comptes courants le {dateLabel(a.end)}, si le mois se déroule comme prévu. Calcul au {dateLabel(today())}.</p>
               <Row title="Solde actuel des comptes courants" value={money(a.cash)} />
               <Row title="Revenus encore attendus ce mois" value={"+ " + money(a.remainingIncome)} />
+              {a.futureIncome > 0 && <Row title="Revenu déjà daté, même pour un autre mois" value={"+ " + money(a.futureIncome)} />}
               <Row title="Charges et sorties à venir" value={"− " + money(a.fixed + a.committed)} />
               <Row title="Budgets variables restants" value={"− " + money(a.variableRemaining)} />
               <Row title="Épargne restant à verser" value={"− " + money(a.savings)} />

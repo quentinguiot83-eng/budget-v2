@@ -3,7 +3,7 @@ import {
   CartesianGrid, Line, ComposedChart, ReferenceDot, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { dateLabel, money, today, type DailyProjectionPoint } from "./engine";
+import { money, today, type DailyProjectionPoint } from "./engine";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 type ChartPoint = { date: string; day: number; real: number | null; projected: number | null };
@@ -65,10 +65,6 @@ export default function MonthBalanceChart({ points }: { points: DailyProjectionP
 
   return (
     <div className="month-balance-chart">
-      <div className="month-balance-chart-lowest">
-        <span className="muted">Point le plus bas · {dateLabel(lowest.date)}</span>
-        <strong className={lowest.balance < 0 ? "negative-money" : undefined}>{money(lowest.balance)}</strong>
-      </div>
       <div className="month-balance-chart-plot" role="slider" tabIndex={0}
         aria-label="Parcourir les jours du mois" aria-valuemin={0} aria-valuemax={points.length - 1}
         aria-valuenow={index} aria-valuetext={weekday(active.date) + " " + active.date.slice(8, 10)}
