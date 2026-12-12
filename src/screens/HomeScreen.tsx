@@ -1,9 +1,11 @@
+import { Suspense } from "react";
 import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth } from "../engine";
 import FirstSteps from "../FirstSteps";
 import { personalBalance } from "../personal";
 import { Row, Progress } from "../ui";
-import { Info, ChevronRight, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
+import { Info, ChevronRight, ChevronDown, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
 import type { WimmView } from "../app/buildView";
+import { LazyMonthBalanceChart } from "../app/shared";
 
 const chevron = <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>;
 
@@ -13,7 +15,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     currentBalance, declineRepeatedBudget, editSharedCash, exceededBudgets, explain,
     historical, historicalCategories, historicalExpenses, historicalIncome, historicalSavings,
     historicalTripExpense, homeMonthSections, householdCashBalance, interestDue,
-    interestReviewYear, navigate, personalOwnerId, ps, raiseRepeatedBudget, recentExpenses,
+    interestReviewYear, monthBalancePoints, navigate, personalOwnerId, ps, raiseRepeatedBudget, recentExpenses,
     repeatedBudgetAlerts, reviewAccountInterest, s, salaryAlert, salaryPlannedDate,
     savingMonthMarkedDone, savingsPanel, savingsTarget, selectedMonth,
     setTxCategoryFilter, setTxFilter,
@@ -56,6 +58,20 @@ export default function HomeScreen({ view }: { view: WimmView }) {
             </div>
           )}
         </section>
+      )}
+
+      {homeMonthSections.showAccountBalances && !!current && (
+        <details className="ws-card ws-collapsible" open aria-label="Évolution du solde sur le mois">
+          <summary>
+            <div className="ws-head">
+              <span className="ws-head-title"><h2 className="ws-card-title">Évolution du compte</h2></span>
+              <ChevronDown size={20} className="ws-chevron ws-collapse-icon" aria-hidden="true"/>
+            </div>
+          </summary>
+          <Suspense fallback={<div className="chart-loading"/>}>
+            <LazyMonthBalanceChart points={monthBalancePoints}/>
+          </Suspense>
+        </details>
       )}
 
       {homeMonthSections.showMonthlyReview && <section className="card home-monthly-report" aria-label={"Bilan financier de "+monthLabel(selectedMonth)}>

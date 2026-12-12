@@ -22,6 +22,7 @@ import {
   budgetOverruns,
   shiftMonth,
   dateAt,
+  dailyProjection,
 } from "./engine";
 import {
   personalProjection,
@@ -137,6 +138,70 @@ test("disponible : une échéance en retard du mois en cours n'est pas déduite 
   const next = monthEndAvailable(s, m1);
   assert.equal(next.cash, current.available);
   assert.equal(next.fixed, 0);
+});
+test("projection quotidienne : rejoint exactement la balance prévisionnelle en fin de mois", () => {
+  const s = fixture();
+  const m = month();
+  const points = dailyProjection(s, m);
+  const totals = monthEndAvailable(s, m);
+  assert.equal(points.length, Number(totals.end.slice(8, 10)));
+  assert.equal(points[points.length - 1].date, totals.end);
+  assert.equal(points[points.length - 1].balance, totals.available);
+});
+test("projection quotidienne : un mois suivant rejoint aussi sa balance prévisionnelle", () => {
+  const s = fixture();
+  const m1 = shiftMonth(month(), 1);
+  s.rules = [{ id: "rent", name: "Loyer", account: "current", category: "food",
+    amount: 10000, start: dateAt(m1, 5), interval: 1, count: 1, kind: "fixed" }];
+  const points = dailyProjection(s, m1);
+  const totals = monthEndAvailable(s, m1);
+  assert.equal(points[points.length - 1].balance, totals.available);
+  // Rien n'a encore eu lieu ce mois-là : tous les jours sont projetés.
+  assert.ok(points.every((p) => !p.real));
+  // L'échéance du 5 apparaît ce jour-là précisément, pas avant ni après.
+  const dueDay = points.find((p) => p.date === dateAt(m1, 5));
+  assert.ok(dueDay!.items.some((i) => i.title === "Loyer" && i.amount === -10000));
+  assert.ok(points.filter((p) => p.date !== dateAt(m1, 5))
+    .every((p) => !p.items.some((i) => i.title === "Loyer")));
+});
+test("projection quotidienne : les jours passés sont réels et valent le solde réel du jour", () => {
+  const s = fixture();
+  const m = month();
+  const todayIndex = Number(today().slice(8, 10));
+  const points = dailyProjection(s, m);
+  for (let d = 1; d <= todayIndex; d++) {
+    assert.equal(points[d - 1].real, true);
+    assert.equal(points[d - 1].balance, balance(s, "current", dateAt(m, d)));
+  }
+  if (todayIndex < points.length) assert.equal(points[todayIndex].real, false);
+});
+test("projection quotidienne : les jours réels listent les vraies opérations du jour", () => {
+  const s = fixture();
+  const m = month();
+  s.transactions.push({ id: "groceries", type: "expense", amount: 2500,
+    date: today(), description: "Courses", category: "food", account: "current" });
+  const points = dailyProjection(s, m);
+  const todayIndex = Number(today().slice(8, 10));
+  const todayPoint = points[todayIndex - 1];
+  assert.equal(todayPoint.real, true);
+  assert.ok(todayPoint.items.some((i) => i.title === "Courses" && i.amount === -2500));
+});
+test("projection quotidienne : budget variable restant réparti à parts égales, total exact", () => {
+  const s = fixture();
+  const m = month();
+  const points = dailyProjection(s, m);
+  const totals = monthEndAvailable(s, m);
+  const totalFoodDrop = points.flatMap((p) => p.items)
+    .filter((i) => i.title === "Courses")
+    .reduce((sum, i) => sum - i.amount, 0);
+  assert.equal(totalFoodDrop, totals.variableRemaining);
+});
+test("projection quotidienne : un mois passé est entièrement réel", () => {
+  const s = fixture();
+  const past = shiftMonth(month(), -1);
+  const points = dailyProjection(s, past);
+  assert.ok(points.every((p) => p.real));
+  assert.ok(points.every((p) => p.items.length === 0));
 });
 test("disponible : payer une échéance ou l'épargne ne les déduit pas deux fois", () => {
   const s = fixture();
