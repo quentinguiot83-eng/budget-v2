@@ -1,9 +1,8 @@
 import { Suspense, useState } from "react";
 import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth } from "../engine";
 import FirstSteps from "../FirstSteps";
-import { personalBalance } from "../personal";
 import { Row, Progress } from "../ui";
-import { Info, ChevronRight, ChevronDown, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
+import { Info, ChevronRight, ChevronDown, Coins, CalendarDays, Bell, Wallet } from "lucide-react";
 import type { WimmView } from "../app/buildView";
 import { LazyMonthBalanceChart } from "../app/shared";
 
@@ -15,7 +14,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     currentBalance, declineRepeatedBudget, editSharedCash, exceededBudgets, explain,
     historical, historicalCategories, historicalExpenses, historicalIncome, historicalSavings,
     historicalTripExpense, homeMonthSections, householdCashBalance, interestDue,
-    interestReviewYear, monthBalancePoints, navigate, personalOwnerId, ps, raiseRepeatedBudget, recentExpenses,
+    interestReviewYear, monthBalancePoints, navigate, raiseRepeatedBudget, recentExpenses,
     repeatedBudgetAlerts, reviewAccountInterest, s, salaryAlert, salaryPlannedDate,
     savingMonthMarkedDone, savingsPanel, savingsTarget, selectedMonth,
     setTxCategoryFilter, setTxFilter,
@@ -156,18 +155,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           </button>
         </section>
 
-        {homeMonthSections.showPersonalAccount && ps.account && !s.hidden.includes("personal") && (
-          <section className="ws-card ws-list" data-tour="home-personal">
-            <button type="button" className="ws-row" onClick={() => navigate("personal")} aria-label="Ouvrir mon compte perso">
-              <span className="ws-icon-tile" aria-hidden="true"><UserRound size={20}/></span>
-              <span className="ws-row-main"><span className="ws-row-title">Compte perso</span><span className="ws-row-sub">Mon espace privé</span></span>
-              <span className="ws-row-end">
-                <span className={`ws-amount${personalBalance(ps,s,personalOwnerId) < 0 ? " ws-negative" : ""}`}>{money(personalBalance(ps,s,personalOwnerId))}</span>
-                {chevron}
-              </span>
-            </button>
-          </section>
-        )}
+        {/* Le compte perso s'ouvre avec le sélecteur Foyer · Perso · Pro en haut. */}
 
         {savingsPanel("home")}
 
