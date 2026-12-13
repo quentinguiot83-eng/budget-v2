@@ -1071,7 +1071,9 @@ export function monthEndAvailable(s: State, m: string = month()): {
     projects, projectReserve, variableRemaining, available, end };
 }
 
-export type DailyProjectionItem = { title: string; sub?: string; amount: number };
+// kind « budget » : part estimée d'un budget variable restant, répartie sur
+// les jours restants (regroupée à l'affichage).
+export type DailyProjectionItem = { title: string; sub?: string; amount: number; kind?: "budget" };
 export type DailyProjectionPoint = { date: string; balance: number; real: boolean; items: DailyProjectionItem[] };
 
 /**
@@ -1208,7 +1210,7 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
       variableCumByCat[i] = cum;
       variableCumTotal += dayAmount;
       if (dayAmount > 0) {
-        items.push({ title: c.category.name, sub: "Par jour · " + money(c.remaining) + " restants", amount: -dayAmount });
+        items.push({ title: c.category.name, sub: "Par jour · " + money(c.remaining) + " restants", amount: -dayAmount, kind: "budget" });
       }
     });
 

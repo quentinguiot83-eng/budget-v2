@@ -3,7 +3,7 @@
 export const PAGE_HELP: Record<string, { title: string; points: [string, string][] }> = {
   home: { title: "L’accueil en 3 points", points: [
     ["Ton solde et ton disponible", "En haut, ce que tu as sur ton compte. En vert, ce qu’il te restera à la fin du mois une fois tes charges et ton épargne passées."],
-    ["Revenus et dépenses du mois", "Touche-les pour voir le détail des opérations."],
+    ["Revenus, dépenses, évolution", "Touche revenus ou dépenses pour voir le détail, et la courbe pour suivre ton solde jour par jour."],
     ["À faire", "Les échéances à valider, le salaire à confirmer, l’épargne à verser : tout ce qui attend une action."],
   ] },
   budget: { title: "Le Budget en 3 points", points: [

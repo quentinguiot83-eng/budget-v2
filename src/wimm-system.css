@@ -98,6 +98,37 @@
 }
 .app .ws-highlight.is-negative { background: color-mix(in srgb, var(--ws-negative) 11%, var(--surface)); }
 
+/* Chiffres du mois sous le solde : revenus et dépenses côte à côte,
+   balance prévisionnelle en dessous sur toute la largeur. */
+.app .ws-hero-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.app .ws-hero-figures > * {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 10px 12px; border: 0; border-radius: var(--ws-radius-field); font: inherit; text-align: left; color: var(--ink);
+  background: color-mix(in srgb, var(--border) 35%, var(--surface));
+}
+.app .ws-hero-figures > button { cursor: pointer; }
+.app .ws-hero-figures > div { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+.app .ws-hero-figures > .is-positive { background: var(--ws-positive-soft); }
+.app .ws-hero-figures > .is-negative { background: color-mix(in srgb, var(--ws-negative) 11%, var(--surface)); }
+.app .ws-hero-figure {
+  font: 800 1.05rem/1.2 Manrope, -apple-system, sans-serif; font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em; overflow-wrap: anywhere;
+}
+.app .ws-hero-figures > div .ws-hero-figure { font-size: 1.2rem; white-space: nowrap; }
+
+/* Explication d'un calcul : une ligne par poste, un total mis en avant. */
+.calc-list { display: grid; gap: 0; margin: 4px 0 0; }
+.calc-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: .92rem; }
+.calc-row:last-child { border-bottom: 0; }
+.calc-row > span { display: grid; gap: 1px; min-width: 0; }
+.calc-row small { color: var(--muted); font-size: .76rem; }
+.calc-row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.calc-total { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; padding: 14px 16px; border-radius: 14px;
+  background: var(--ws-positive-soft, #e3f3ea); }
+.calc-total.is-negative { background: color-mix(in srgb, var(--ws-negative, #b3364a) 11%, var(--surface)); }
+.calc-total strong { font: 800 1.3rem/1.2 Manrope, -apple-system, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.calc-note { margin: 12px 0 0; font-size: .82rem; color: var(--muted); line-height: 1.45; }
+
 /* Lignes de liste : un titre, un sous-titre, une valeur, une flèche. */
 .app .ws-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;

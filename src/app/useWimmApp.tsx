@@ -128,11 +128,11 @@ function useWimmCore() {
     .find((value): value is string => typeof value === "string" && value.trim().length > 0)?.trim()
     || (demoEnabled ? previewName : session?.user.email?.split("@")[0] || "");
   const totals = stats(s, selectedMonth);
-  // Les cinq dépenses réelles les plus récentes du mois affiché, et non les échéances à venir.
+  // Les cinq dépenses ou revenus réels les plus récents du mois affiché, et non les échéances à venir.
   // reverse() conserve la dernière opération enregistrée en tête à date égale.
-  const recentExpenses = [...s.transactions]
+  const recentTransactions = [...s.transactions]
     .reverse()
-    .filter((tx) => ((tx.type === "expense" && month(tx.date) === selectedMonth) ||
+    .filter((tx) => (((tx.type === "expense" || tx.type === "income") && month(tx.date) === selectedMonth) ||
       (isPersonalBudgetExpense(tx) && expenseBudgetMonth(tx) === selectedMonth)) && tx.date <= today())
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
@@ -320,7 +320,7 @@ function useWimmCore() {
     mobileNav, mobileQuickAddOpen, monthBalancePoints, notice, personalDoc, personalDocRef,
     personalFiltersExpanded, personalOwnerId, personalProjectionMonths, personalTab,
     personalTransactionCategory, personalTransactionQuery, personalTransactionType, proEnabled,
-    projectionData, ps, quickAddButtonRef, recentExpenses,
+    projectionData, ps, quickAddButtonRef, recentTransactions,
     repeatedBudgetAlerts, retryFailedImage, route, s, saving, savingMonthMarkedDone, savings,
     savingsRemaining, savingsTarget, selectedMonth, selectedPersonalBudget, session,
     setActiveTrip, setAppearanceMode, setAuthMode, setBackRoute, setSignupEmail, signupEmail, setCoverUploading, setDoc,
