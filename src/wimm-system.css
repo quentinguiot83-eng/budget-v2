@@ -572,3 +572,13 @@
 .app .ws-paid-line > span { display: flex; align-items: center; gap: 6px; }
 .app .ws-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--ws-positive); }
 .app .ws-dot.is-paid { background: color-mix(in srgb, var(--ws-positive) 45%, #ffffff); }
+
+/* Calendrier des échéances : un point coloré par échéance du jour. */
+.app .calendar-dots { display: flex; gap: 3px; justify-content: center; min-height: 6px; }
+.app .calendar-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.app .calendar-dot.is-paid { background: var(--ws-positive); }
+.app .calendar-dot.is-late { background: var(--ws-warning); }
+.app .calendar-dot.is-upcoming { background: var(--action, var(--accent-deep)); }
+.app .calendar-dot.is-cancelled { background: var(--border); }
+.app .calendar-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--ws-fs-small); color: var(--muted); margin-top: 10px; }
+.app .calendar-legend > span { display: inline-flex; align-items: center; gap: 6px; }

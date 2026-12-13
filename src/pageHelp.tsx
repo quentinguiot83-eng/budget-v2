@@ -7,9 +7,9 @@ export const PAGE_HELP: Record<string, { title: string; points: [string, string]
     ["À faire", "Les échéances à valider, le salaire à confirmer, l’épargne à verser : tout ce qui attend une action."],
   ] },
   budget: { title: "Le Budget en 3 points", points: [
-    ["Le chiffre en haut", "Ce que tu as dépensé ce mois, comparé à ce que tu avais prévu."],
+    ["Le chiffre en haut", "Ce qu’il te reste à dépenser sur tes budgets variables, et combien par jour."],
     ["Une ligne par catégorie", "Touche-la pour voir ses dépenses, glisse-la pour la modifier."],
-    ["Fixes, Opérations, Calendrier", "Les raccourcis vers tes charges, ton historique et tes échéances."],
+    ["Variables, Fixes, Calendrier", "Trois onglets : tes budgets du quotidien, tes charges fixes et le calendrier des échéances."],
   ] },
   wealth: { title: "Le Patrimoine en 3 points", points: [
     ["Le total", "Tes comptes courants et tes placements, hors épargne voyage."],

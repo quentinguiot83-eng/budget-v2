@@ -438,6 +438,17 @@ export function dateAt(m: string, day: number) {
 
 }
 
+/** Montant à dépenser par jour pour tenir un reste de budget jusqu'à la fin
+ * du mois `m`, aujourd'hui compris (centimes, arrondi vers le bas). Rien pour
+ * un mois passé ou un reste nul ou négatif. */
+export function dailyAllowance(remaining: number, m: string, on = today()): number | null {
+  const current = month(on);
+  if (m < current || remaining <= 0) return null;
+  const last = Number(dateAt(m, 31).slice(8));
+  const days = m === current ? last - Number(on.slice(8)) + 1 : last;
+  return Math.floor(remaining / days);
+}
+
 export function addMonths(d: string, n: number) {
 
   return dateAt(shiftMonth(month(d), n), Number(d.slice(8)));

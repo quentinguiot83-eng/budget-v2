@@ -266,9 +266,8 @@ function useWimmCore() {
     const t = setTimeout(() => setNotice(""), 4500);
     return () => clearTimeout(t);
   }, [notice]);
+  // « fixed » et « calendar » sont des onglets de Budget, pas des sous-pages.
   const subRoutes = [
-    "fixed",
-    "calendar",
     "transactions",
     "analysis",
     "bank",
