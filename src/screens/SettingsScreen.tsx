@@ -4,7 +4,7 @@ import { APP_VERSION_LABEL, APP_BUILD_ID, APP_BUILD_DATE_LABEL } from "../appVer
 import { categoryUsage } from "../categoryDeletion";
 import DataProtectionPanel from "../DataProtectionPanel";
 import DataProtectionStyles from "../DataProtectionStyles";
-import { month, monthLabel, emptyState } from "../engine";
+import { month, monthLabel, emptyState, incomeSourceReceived } from "../engine";
 import PhoneNotifications from "../PhoneNotifications";
 import RecurringIncomeManager from "../RecurringIncomeManager";
 import SettingsNavigation from "../SettingsNavigation";
@@ -236,6 +236,7 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
         <RecurringIncomeManager
           sources={s.incomeSources || []}
           legacyIncome={s.income}
+          isReceived={item => incomeSourceReceived(s, item, month())}
           onSave={async items => {
             await change(d => {
               d.incomeSources = items;

@@ -131,6 +131,10 @@ export type Tx = {
 
   incomeType?: string;
 
+  /** Revenu habituel (incomeSources) que cette opération concrétise : il
+   * compte comme reçu pour le mois de l'opération. */
+  incomeSource?: string;
+
   loanId?: string;
 
   savingMonth?: string;
@@ -1144,7 +1148,7 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   // le mois suivant pour ne pas inciter à le dépenser par avance.
   const monthly = stats(s, m);
   const pendingAnchors = (s.incomeSources ?? [])
-    .filter((src) => src.frequency === "monthly" && src.amount > 0 && !src.receivedMonths.includes(m))
+    .filter((src) => src.frequency === "monthly" && src.amount > 0 && !incomeSourceReceived(s, src, m))
     .map((src) => {
       const date0 = dateAt(m, src.day);
       return { label: src.name || "Revenu attendu", amount: src.amount, date: date0 < firstProjectedDate ? firstProjectedDate : date0 };
@@ -1163,7 +1167,7 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   // Revenus habituels non mensuels (trimestriels, annuels) pas encore reçus :
   // pas de date précise dans le mois, reportés en bloc en fin de mois.
   const remainingIncomeAtEnd = (s.incomeSources ?? [])
-    .filter((src) => src.frequency !== "monthly" && src.amount > 0 && !src.receivedMonths.includes(m))
+    .filter((src) => src.frequency !== "monthly" && src.amount > 0 && !incomeSourceReceived(s, src, m))
     .reduce((sum, src) => sum + src.amount, 0);
 
   // Un mois suivant repart du dernier point de la courbe du mois précédent
@@ -1339,6 +1343,58 @@ export function dues(s: State, m: string): Due[] {
 
   });
 
+}
+
+type IncomeSource = NonNullable<State["incomeSources"]>[number];
+
+/** Un revenu habituel est reçu pour le mois `m` dès qu'une opération lui est
+ * rattachée ce mois-là. Les anciennes confirmations manuelles (receivedMonths)
+ * restent valables. Supprimer l'opération le fait redevenir attendu. */
+export function incomeSourceReceived(s: State, src: IncomeSource, m: string) {
+  return src.receivedMonths.includes(m) || s.transactions.some((t) =>
+    t.type === "income" && t.incomeSource === src.id && month(t.date) === m);
+}
+
+// Tolérances de reconnaissance à la saisie : montant à ±10 % (au moins 1 €),
+// date à 10 jours au plus de celle prévue.
+// Import de relevé (« strict », sans confirmation ligne à ligne) : 5 jours,
+// montant exact pour une échéance, à ±5 % pour un revenu.
+const MATCH_DAYS = 10;
+const STRICT_DAYS = 5;
+const amountClose = (a: number, expected: number) =>
+  Math.abs(a - expected) <= Math.max(100, Math.round(expected * 0.1));
+type MatchOptions = { strict?: boolean };
+const daysApart = (a: string, b: string) =>
+  Math.abs(Date.parse(a + "T12:00:00Z") - Date.parse(b + "T12:00:00Z")) / 86400000;
+
+/** Revenu habituel mensuel pas encore reçu qui ressemble à un revenu saisi
+ * (montant et date proches) : proposé pour être rattaché. Le plus proche
+ * en montant l'emporte. */
+export function matchIncomeSource(s: State, amount: number, date: string, { strict }: MatchOptions = {}): IncomeSource | undefined {
+  if (!(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
+  const m = month(date);
+  const close = (expected: number) => strict
+    ? Math.abs(amount - expected) <= Math.round(expected * 0.05)
+    : amountClose(amount, expected);
+  return (s.incomeSources ?? [])
+    .filter((src) => src.frequency === "monthly" && src.amount > 0 && !incomeSourceReceived(s, src, m) &&
+      close(src.amount) && daysApart(date, dateAt(m, src.day)) <= (strict ? STRICT_DAYS : MATCH_DAYS))
+    .sort((a, b) => Math.abs(amount - a.amount) - Math.abs(amount - b.amount))[0];
+}
+
+/** Échéance non payée (dépense fixe ou crédit) qui ressemble à une dépense
+ * saisie : même compte, montant et date proches (mois voisins compris). La plus
+ * proche en montant puis en date l'emporte. */
+export function matchDue(s: State, amount: number, date: string, account: string, { strict }: MatchOptions = {}): Due | undefined {
+  if (!(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined;
+  const m = month(date);
+  return [shiftMonth(m, -1), m, shiftMonth(m, 1)]
+    .flatMap((x) => dues(s, x))
+    .filter((d) => !d.paid && !d.cancelled && d.rule.kind !== "repay" && d.rule.account === account &&
+      !dueBeforeOpening(s, d) && (strict ? amount === d.rule.amount : amountClose(amount, d.rule.amount)) &&
+      daysApart(date, d.date) <= (strict ? STRICT_DAYS : MATCH_DAYS))
+    .sort((a, b) => Math.abs(amount - a.rule.amount) - Math.abs(amount - b.rule.amount) ||
+      daysApart(date, a.date) - daysApart(date, b.date))[0];
 }
 
 // Une échéance antérieure à l'ouverture du compte dans Wimm est déjà comprise
