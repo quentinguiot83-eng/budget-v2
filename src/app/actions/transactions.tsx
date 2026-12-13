@@ -1043,21 +1043,24 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
 
   }
 
-  function confirmSalary() {
+  // `source` : revenu habituel attendu (rappel de l'accueil), rattaché par
+  // défaut pour qu'il compte comme reçu et que le rappel suivant apparaisse.
+  function confirmSalary(source?: NonNullable<State["incomeSources"]>[number]) {
     if (!current) {
       editAccount();
       return;
     }
 
-    const plannedDate = dateAt(month(), s.salaryDay ?? 27);
+    const plannedDate = dateAt(month(), source?.day ?? s.salaryDay ?? 27);
+    const sources = s.incomeSources ?? [];
 
     openForm(
-      "Confirmer le salaire reçu",
+      source ? "Confirmer " + source.name : "Confirmer le salaire reçu",
       [
         amountField(
           "amount",
           "Montant reçu (€)",
-          s.income,
+          source?.amount ?? s.income,
           "Tu peux remplacer l’estimation par le montant exact reçu.",
         ),
         field(
@@ -1069,7 +1072,7 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
         field(
           "description",
           "Description",
-          "Salaire",
+          source?.name ?? "Salaire",
         ),
         choice(
           "account",
@@ -1077,6 +1080,23 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
           accountOptions(),
           current.id,
         ),
+        ...(sources.length > 0
+          ? [
+              {
+                ...choice(
+                  "matchSource",
+                  "Revenu habituel",
+                  [
+                    ["", "Aucun / autre revenu"],
+                    ...sources.map((src) => [src.id, src.name] as [string, string]),
+                  ],
+                  source?.id ?? "",
+                  "Rattaché à un revenu habituel, il compte comme reçu pour le mois de l’opération.",
+                ),
+                required: false,
+              },
+            ]
+          : []),
       ],
       async (v) => {
         await change((d) => {
@@ -1090,6 +1110,7 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
             description: v.description || "Salaire",
             account: v.account,
             incomeType: "Salaire",
+            ...(v.matchSource ? { incomeSource: v.matchSource } : {}),
             budgetMonth:
               (d.salaryBudget ?? "next") === "next"
                 ? shiftMonth(realMonth, 1)

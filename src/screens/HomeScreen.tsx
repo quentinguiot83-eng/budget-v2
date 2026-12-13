@@ -15,7 +15,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     historical, historicalCategories, historicalExpenses, historicalIncome, historicalSavings,
     historicalTripExpense, homeMonthSections, householdCashBalance, interestDue,
     interestReviewYear, monthBalancePoints, navigate, raiseRepeatedBudget, recentTransactions,
-    repeatedBudgetAlerts, reviewAccountInterest, s, salaryAlert, salaryPlannedDate,
+    repeatedBudgetAlerts, reviewAccountInterest, s, salaryAlert, salaryPlannedDate, salaryToConfirm,
     savingMonthMarkedDone, savingsPanel, savingsTarget, selectedMonth,
     setTxCategoryFilter, setTxFilter,
     totals, txDetails, txRows,
@@ -199,9 +199,9 @@ export default function HomeScreen({ view }: { view: WimmView }) {
               </button>
             )}
             {salaryAlert && (
-              <button type="button" className="ws-row" onClick={confirmSalary}>
+              <button type="button" className="ws-row" onClick={() => confirmSalary(salaryToConfirm?.source)}>
                 <span className="ws-icon-tile" aria-hidden="true"><CalendarDays size={20}/></span>
-                <span className="ws-row-main"><span className="ws-row-title">Confirmer ton salaire</span>
+                <span className="ws-row-main"><span className="ws-row-title">{salaryToConfirm?.source ? "Confirmer " + salaryToConfirm.source.name : "Confirmer ton salaire"}</span>
                   <span className="ws-row-sub">Prévu le {dateLabel(salaryPlannedDate)}</span></span>
                 {chevron}
               </button>
