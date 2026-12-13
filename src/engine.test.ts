@@ -29,6 +29,7 @@ import {
   matchDue,
   dailyAllowance,
   salaryReminderFor,
+  pendingSalaryEstimate,
 } from "./engine";
 import {
   personalProjection,
@@ -1526,4 +1527,45 @@ test("rappel de salaire : anciens usages conservés", () => {
   assert.equal(salaryReminderFor(s, m, "2026-12-28")?.source?.id, "q");
   s.salaryReceivedMonths = [m];
   assert.equal(salaryReminderFor(s, m, "2026-12-28"), undefined);
+});
+
+test("épargne du mois : un salaire arrivé compte pour son montant réel, l'autre reste estimé", () => {
+  const s = fixture();
+  const m = month();
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 150000, day: 27, frequency: "monthly", receivedMonths: [] },
+    { id: "m", name: "Salaire Manue", amount: 250000, day: 27, frequency: "monthly", receivedMonths: [] },
+    { id: "p", name: "Prime annuelle", amount: 90000, day: 27, frequency: "annual", receivedMonths: [] },
+  ];
+  s.income = 400000;
+  const charges = () => stats(s, m).fixed + stats(s, m).variable;
+  const planned = () => Object.values(monthlyPlan(s, m).amounts).reduce((a, b) => a + b, 0);
+  // Aucun salaire : estimation.
+  assert.equal(pendingSalaryEstimate(s, m), 0);
+  assert.equal(planned(), Math.max(0, 400000 - charges()));
+  // Manue arrivée (2 480 €) : réel pour elle, estimé pour Quentin (1 500 €).
+  s.transactions.push({ id: "a", type: "income", amount: 248000, date: today(), budgetMonth: m,
+    description: "Salaire Manue", account: "current", incomeType: "Salaire", incomeSource: "m" });
+  assert.equal(pendingSalaryEstimate(s, m), 150000);
+  assert.equal(planned(), Math.max(0, 248000 + 150000 - charges()));
+  // Les deux arrivés : réel uniquement.
+  s.transactions.push({ id: "b", type: "income", amount: 151000, date: today(), budgetMonth: m,
+    description: "Salaire Quentin", account: "current", incomeType: "Salaire", incomeSource: "q" });
+  assert.equal(pendingSalaryEstimate(s, m), 0);
+  assert.equal(planned(), Math.max(0, 399000 - charges()));
+  // Mois suivant, rien d'arrivé : estimation.
+  assert.equal(Object.values(monthlyPlan(s, shiftMonth(m, 1)).amounts).reduce((a, b) => a + b, 0),
+    Math.max(0, 400000 - stats(s, shiftMonth(m, 1)).fixed - stats(s, shiftMonth(m, 1)).variable));
+});
+
+test("épargne du mois : salaire saisi sans rattachement, ancien calcul (réel seulement)", () => {
+  const s = fixture();
+  const m = month();
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 150000, day: 27, frequency: "monthly", receivedMonths: [] },
+    { id: "m", name: "Salaire Manue", amount: 250000, day: 27, frequency: "monthly", receivedMonths: [] },
+  ];
+  s.transactions.push({ id: "a", type: "income", amount: 248000, date: today(), budgetMonth: m,
+    description: "Salaire", account: "current", incomeType: "Salaire" });
+  assert.equal(pendingSalaryEstimate(s, m), 0);
 });

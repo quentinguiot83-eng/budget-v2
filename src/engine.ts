@@ -1846,6 +1846,21 @@ export function allocation(
 
 }
 
+/** Estimation des revenus habituels mensuels pas encore arrivés pour le mois
+ * budgétaire `m`, quand une partie des salaires de ce mois est déjà saisie.
+ * Un salaire saisi sans rattachement à un revenu habituel ne dit pas lequel
+ * est arrivé : on garde alors l'ancien calcul (salaires réels seulement). */
+export function pendingSalaryEstimate(s: State, m: string) {
+  const sources = (s.incomeSources ?? []).filter((src) => src.frequency === "monthly" && src.amount > 0);
+  if (!sources.length) return 0;
+  const salaries = s.transactions.filter((t) => isSalaryIncome(t) && t.date <= today() &&
+    incomeBudgetMonth(t) === m && s.accounts.find((a) => a.id === t.account)?.group !== "personal");
+  if (!salaries.length || salaries.some((t) => !sources.some((src) => src.id === t.incomeSource))) return 0;
+  return sources
+    .filter((src) => !salaries.some((t) => t.incomeSource === src.id))
+    .reduce((sum, src) => sum + src.amount, 0);
+}
+
 export function monthlyPlan(s: State, m: string) {
 
   const { capacity, actualCapacity, salaryIncome } = stats(s, m);
@@ -1858,9 +1873,11 @@ export function monthlyPlan(s: State, m: string) {
 
   // Sinon, il utilise l'estimation mensuelle.
 
+  // Deux salaires attendus et un seul arrivé : le premier compte pour son
+  // montant réel, l'autre pour son montant estimé (Réglages → Revenus).
   const planCapacity = hasRealIncome
 
-    ? actualCapacity
+    ? actualCapacity + pendingSalaryEstimate(s, m)
 
     : capacity;
 
