@@ -70,7 +70,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
               </button>
               {showAvailable && (
                 <div className={available < 0 ? "is-negative" : available > 0 ? "is-positive" : undefined}>
-                  <span className="ws-muted ws-head-title">Balance prévisionnelle {availableInfoButton()}</span>
+                  <span className="ws-head-title"><span className="ws-muted">Balance prévisionnelle</span> {availableInfoButton()}</span>
                   <span className={`ws-hero-figure${available > 0 ? " ws-positive" : available < 0 ? " ws-negative" : ""}`}>{money(available)}</span>
                 </div>
               )}
