@@ -297,6 +297,7 @@ export default function App() {
       || view.s.trips.find(t => !t.closedAt && tripPhase(t) === "during")
     : undefined;
   const tripForAdd = shownTrip && !shownTrip.closedAt ? shownTrip : undefined;
+  const hasPersonalSpace = !!view.ps.account && !view.s.hidden.includes("personal");
   const {
     addPersonalMoney, alerts, currentAccounts, deleteCreditPlan,
     desktopNavGroups, desktopQuickAddButtonRef, displayName, editPersonalAccount,
@@ -402,6 +403,16 @@ export default function App() {
             >
               Actualiser
             </button>
+          </div>
+        )}
+        {/* Foyer, Perso, Pro : on passe d'un espace à l'autre au même endroit.
+            Seuls les espaces ouverts sont proposés ; rien à choisir s'il n'y a que le foyer. */}
+        {["home", "personal", "pro"].includes(route) && !(route === "pro" && proSetupActive) &&
+          (hasPersonalSpace || proEnabled) && (
+          <div className="ws-segmented space-switcher" role="tablist" aria-label="Espace affiché">
+            <button type="button" role="tab" aria-selected={route === "home"} onClick={() => route !== "home" && navigate("home")}>Foyer</button>
+            {hasPersonalSpace && <button type="button" role="tab" aria-selected={route === "personal"} onClick={() => route !== "personal" && navigate("personal")}>Perso</button>}
+            {proEnabled && <button type="button" role="tab" aria-selected={route === "pro"} onClick={() => route !== "pro" && navigate("pro")}>Pro</button>}
           </div>
         )}
         <div className={route==="pro"?"page-heading pro-v3-hidden-heading":"page-heading"}>

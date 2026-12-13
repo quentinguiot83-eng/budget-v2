@@ -572,3 +572,6 @@
 .app .ws-paid-line > span { display: flex; align-items: center; gap: 6px; }
 .app .ws-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--ws-positive); }
 .app .ws-dot.is-paid { background: color-mix(in srgb, var(--ws-positive) 45%, #ffffff); }
+
+/* Sélecteur d'espace (Foyer, Perso, Pro) en tête de l'accueil de chaque espace. */
+.app .space-switcher { width: 100%; max-width: 480px; margin: 0 0 12px; }
