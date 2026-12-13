@@ -274,6 +274,25 @@ export function personalMonthOutgoings(p: PersonalState, m: string, asOf = today
 }
 
 /**
+ * Revenus et dépenses du compte perso pour le mois `m`, comme l'accueil du
+ * foyer : opérations passées seulement. Revenus = virements du foyer et
+ * ajouts d'argent ; dépenses = dépenses privées (espèces comprises). Les
+ * mouvements entre banque et espèces ne comptent pas.
+ */
+export function personalMonthFlows(p: PersonalState, s: State, ownerId: string, m: string, asOf = today()) {
+  if (!p.account) return { income: 0, spending: 0 };
+  const inMonth = (date: string) => month(date) === m && date <= asOf && date >= p.account!.date;
+  const transfers = s.transactions
+    .filter(t => t.type === "personal_transfer" && t.personalOwner === ownerId &&
+      t.category === p.account!.category && inMonth(t.date))
+    .reduce((sum, t) => sum + t.amount, 0);
+  const own = p.transactions.filter(t => !t.cashTransfer && inMonth(t.date));
+  const added = own.filter(t => t.type === "adjust" && t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
+  const spending = own.filter(t => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+  return { income: transfers + added, spending };
+}
+
+/**
  * Disponible estimé du compte perso jusqu'à la fin du mois, sur le même
  * principe que le disponible du foyer : solde actuel, plus ce qui reste à
  * virer depuis le budget commun, moins les budgets personnels restants, les

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { dateAt, emptyState, month, shiftMonth, today, type State } from "./engine";
 import {
   emptyPersonalState, personalBalance, personalCashBalance, personalDues,
-  personalInstallmentRule, personalMonthEndAvailable, personalMonthOutgoings, personalProjection, validatePersonal,
+  personalInstallmentRule, personalMonthEndAvailable, personalMonthFlows, personalMonthOutgoings, personalProjection, validatePersonal,
 } from "./personal";
 
 const nextMonth = shiftMonth(month(), 1);
@@ -199,4 +199,29 @@ test("disponible perso : sans compte, tout est à zéro", () => {
   const p = emptyPersonalState();
   assert.deepEqual(personalMonthEndAvailable(p, household(), "owner", month()),
     { cash: 0, expected: 0, budgetRemaining: 0, uncovered: 0, overdueCharges: 0, available: 0 });
+});
+
+test("revenus et dépenses du mois du compte perso : opérations passées du mois seulement", () => {
+  const p = emptyPersonalState();
+  p.account = account;
+  const s = emptyState();
+  const m = "2026-12";
+  s.transactions.push(
+    { id: "v1", type: "personal_transfer", amount: 30000, date: "2026-12-02", description: "Virement perso",
+      account: "current", category: "perso", personalOwner: "me" },
+    { id: "v2", type: "personal_transfer", amount: 5000, date: "2026-12-03", description: "Autre personne",
+      account: "current", category: "perso", personalOwner: "other" },
+    { id: "v3", type: "personal_transfer", amount: 9000, date: "2026-11-30", description: "Mois d'avant",
+      account: "current", category: "perso", personalOwner: "me" },
+  );
+  p.transactions.push(
+    { id: "e1", type: "expense", date: "2026-12-05", description: "Livre", amount: 1500, paymentMethod: "bank" },
+    { id: "e2", type: "expense", date: "2026-12-06", description: "Café", amount: 300, paymentMethod: "cash" },
+    { id: "e3", type: "expense", date: "2026-12-20", description: "À venir", amount: 4000, paymentMethod: "bank" },
+    { id: "a1", type: "adjust", date: "2026-12-07", description: "Remboursement", amount: 2000 },
+    { id: "a2", type: "adjust", date: "2026-12-08", description: "Correction", amount: -700 },
+    { id: "c1", type: "adjust", date: "2026-12-09", description: "Retrait", amount: 5000, cashTransfer: true },
+  );
+  assert.deepEqual(personalMonthFlows(p, s, "me", m, "2026-12-13"), { income: 32000, spending: 1800 });
+  assert.deepEqual(personalMonthFlows(emptyPersonalState(), s, "me", m, "2026-12-13"), { income: 0, spending: 0 });
 });
