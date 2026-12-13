@@ -266,12 +266,11 @@ function useWimmCore() {
     const t = setTimeout(() => setNotice(""), 4500);
     return () => clearTimeout(t);
   }, [notice]);
-  // « fixed » et « calendar » sont des onglets de Budget, pas des sous-pages.
+  // « fixed », « loans » et « calendar » sont des onglets de Budget, pas des sous-pages.
   const subRoutes = [
     "transactions",
     "analysis",
     "bank",
-    "loans",
   ];
   const categoryOptions: [string, string][] = s.categories
     .filter((c) => !c.archived || c.archived > selectedMonth)

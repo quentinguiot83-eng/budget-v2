@@ -14,7 +14,6 @@ import { APP_VERSION_LABEL } from "./appVersion";
 import { month, monthLabel } from "./engine";
 import JoinedFoyerProfile from "./JoinedFoyerProfile";
 import AddPage from "./pages/AddPage";
-import LoansPage from "./pages/LoansPage";
 import ProgressiveSetupWizard from "./ProgressiveSetupWizard";
 import { applyInitialSetup } from "./SetupWizard";
 import TransactionSearch from "./TransactionSearch";
@@ -297,12 +296,12 @@ export default function App() {
   const tripForAdd = shownTrip && !shownTrip.closedAt ? shownTrip : undefined;
   const hasPersonalSpace = !!view.ps.account && !view.s.hidden.includes("personal");
   const {
-    addPersonalMoney, alerts, currentAccounts, deleteCreditPlan,
+    addPersonalMoney, alerts, currentAccounts,
     desktopNavGroups, desktopQuickAddButtonRef, displayName, editPersonalAccount,
-    editPersonalBudget, editPersonalRule, editRule, goBack, importBankDrafts,
+    editPersonalBudget, editPersonalRule, goBack, importBankDrafts,
     initialCurrentAccount, load, mobileNav, mobileQuickAddOpen, moveViewingMonth, navigate,
     newLoan, operation, personalExpense, personalTab, previousRecordedMonth, proEnabled, ps,
-    quickAddButtonRef, recordedMonths, repay, route, s, saving, selectedMonth,
+    quickAddButtonRef, recordedMonths, route, s, saving, selectedMonth,
     setMobileQuickAddOpen, setMonth, setSheet, setShowTransactionReconciliation,
     settingsCategory, sheet, showError, explain, replayTour, journeyReplay, setJourneyReplay,
     showTransactionReconciliation, subRoutes, titles, transfer, transferPersonal,
@@ -508,7 +507,7 @@ export default function App() {
           )}
           {route === "pro" && <ProWorkspace native onOpenQuickAdd={()=>setMobileQuickAddOpen(true)} householdCurrentAccounts={currentAccounts.map(a=>({id:a.id,name:a.name,archived:a.archived}))} onHouseholdRefresh={load} onSetupActiveChange={setProSetupActive} />}
           {route === "home" && <HomeScreen view={view} />}
-          {(route === "budget" || route === "fixed" || route === "calendar") && <BudgetScreen view={view} tab={route} />}
+          {(route === "budget" || route === "fixed" || route === "loans" || route === "calendar") && <BudgetScreen view={view} tab={route} />}
           {route === "personal" && <PersonalScreen view={view} />}
 
           {route === "wealth" && <WealthScreen view={view} />}
@@ -539,15 +538,6 @@ export default function App() {
           {route === "analysis" && (
             <div data-tour="analysis"><AnalysisDashboard state={s} selectedMonth={selectedMonth} /></div>
           )}
-          {route === "loans" && (
-            <LoansPage
-              state={s}
-              editRule={editRule}
-              deleteCreditPlan={deleteCreditPlan}
-              newLoan={newLoan}
-              repay={repay}
-            />
-          )}
 
           {route === "settings" && <SettingsScreen view={view} />}
         </main>
@@ -572,7 +562,7 @@ export default function App() {
       </div>
       <nav className="bottom-nav" aria-label="Navigation principale mobile" data-tour="mobile-nav">
         {mobileNav.map(n=>(
-          <button type="button" key={n.id} className={route===n.id||(n.id==="budget"&&(route==="fixed"||route==="calendar"))?"active":""}
+          <button type="button" key={n.id} className={route===n.id||(n.id==="budget"&&(route==="fixed"||route==="loans"||route==="calendar"))?"active":""}
             data-tour-route={n.id} aria-current={route===n.id?"page":undefined} onClick={()=>navigate(n.id)}>
             {n.icon}<span>{n.label}</span>
           </button>
