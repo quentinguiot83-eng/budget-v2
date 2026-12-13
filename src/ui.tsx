@@ -183,7 +183,9 @@ export function Form({
     >
       <fieldset disabled={busy}>
         {visibleFields.map((f) => <Fragment key={f.name}>
-          {f.type === "emoji" && f.options ? (
+          {f.type === "hidden" ? (
+          <input type="hidden" name={f.name} value={values[f.name] ?? ""} />
+        ) : f.type === "emoji" && f.options ? (
           <div className="field">
             <span>{f.label}</span>
             <input type="hidden" name={f.name} value={values[f.name]} />

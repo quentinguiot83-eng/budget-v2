@@ -6,10 +6,12 @@ import MoneyInput from "./MoneyInput";
 import "./recurring-income-manager.css";
 
 type Source=NonNullable<State["incomeSources"]>[number];
-type Props={sources:Source[];legacyIncome:number;onSave:(items:Source[])=>Promise<void>};
+type Props={sources:Source[];legacyIncome:number;onSave:(items:Source[])=>Promise<void>;
+ // Reçu ce mois-ci : opération rattachée (ou ancienne confirmation manuelle).
+ isReceived?:(item:Source)=>boolean};
 const euro=(cents:number)=>new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR"}).format(cents/100);
 const estimate=(item:Source)=>item.amount/(item.frequency==="quarterly"?3:item.frequency==="annual"?12:1);
-export default function RecurringIncomeManager({sources,legacyIncome,onSave}:Props){
+export default function RecurringIncomeManager({sources,legacyIncome,onSave,isReceived=(x)=>x.receivedMonths.includes(month())}:Props){
  const [editing,setEditing]=useState(false);
  const [entries,setEntries]=useState<Source[]>(sources);
  const [pending,setPending]=useState(false);
@@ -34,14 +36,14 @@ export default function RecurringIncomeManager({sources,legacyIncome,onSave}:Pro
  }
  return <section className="recurring-incomes card" aria-label="Mes revenus récurrents">
    <div className="section-head">
-     <div><h2>Revenus habituels</h2><p className="muted">Suis chaque revenu, sa date et sa réception, sans créer d’opération fictive.</p></div>
+     <div><h2>Revenus habituels</h2><p className="muted">Un revenu passe en « reçu » quand tu enregistres l’opération correspondante : Wimm te propose de la rattacher.</p></div>
      {!editing&&<button type="button" className="secondary" onClick={()=>{setEntries(sources);setEditing(true);setError("");}}><Pencil size={16}/> Modifier</button>}
    </div>
    {!editing&&<>
      {sources.length===0?<p className="muted">Aucun revenu détaillé. L'estimation actuelle est de {euro(legacyIncome)} par mois.</p>
        :sources.map(x=><div className="recurring-incomes-row" key={x.id}>
          <span><strong>{x.name}</strong><small>{x.frequency==="monthly"?"Mensuel":x.frequency==="quarterly"?"Trimestriel":"Annuel"} · le {x.day}</small></span>
-         <span><strong>{euro(x.amount)}</strong><small>{x.receivedMonths.includes(current)?"Reçu ce mois":"À confirmer"}</small></span>
+         <span><strong>{euro(x.amount)}</strong><small>{isReceived(x)?"Reçu ce mois":"Attendu le "+x.day}</small></span>
        </div>)}
      <div className="recurring-incomes-footer"><span>Moyenne mensuelle prévisionnelle</span><strong>{euro(sources.length?Math.round(sources.reduce((n,x)=>n+estimate(x),0)):legacyIncome)}</strong></div>
    </>}
@@ -54,9 +56,8 @@ export default function RecurringIncomeManager({sources,legacyIncome,onSave}:Pro
          <option value="monthly">Mensuelle</option><option value="quarterly">Trimestrielle</option><option value="annual">Annuelle</option>
        </select></label>
        <label>Jour de réception<input type="number" min="1" max="31" value={x.day} onChange={e=>patch(x.id,{day:Number(e.target.value)})}/></label>
-       <label className="recurring-incomes-check"><input type="checkbox" checked={x.receivedMonths.includes(current)}
-         onChange={e=>patch(x.id,{receivedMonths:e.target.checked?Array.from(new Set([...x.receivedMonths,current])):x.receivedMonths.filter(m=>m!==current)})}/>
-         Déjà reçu ce mois-ci (inclus dans mes soldes)</label>
+       {x.receivedMonths.includes(current)&&<p className="muted recurring-incomes-check">Marqué reçu à la main ce mois-ci, sans opération.
+         {" "}<button type="button" className="text" onClick={()=>patch(x.id,{receivedMonths:x.receivedMonths.filter(m=>m!==current)})}>Ne plus le compter comme reçu</button></p>}
        <button type="button" className="text danger-text" onClick={()=>setEntries(v=>v.filter(a=>a.id!==x.id))}><Trash2 size={15}/> Supprimer</button>
      </div>)}
      <button type="button" className="secondary" onClick={()=>setEntries(v=>[...v,{id:uid(),name:"",amount:0,day:27,frequency:"monthly",receivedMonths:[]}])}><Plus size={16}/> Ajouter un revenu</button>

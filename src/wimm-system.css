@@ -572,3 +572,15 @@
 .app .ws-paid-line > span { display: flex; align-items: center; gap: 6px; }
 .app .ws-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--ws-positive); }
 .app .ws-dot.is-paid { background: color-mix(in srgb, var(--ws-positive) 45%, #ffffff); }
+
+/* Saisie : salaire ou échéance reconnus, à rattacher en un geste. */
+.app .entry-match {
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin: 4px 0 12px;
+  border-radius: var(--ws-radius-field); color: var(--ink);
+  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--action, var(--accent-deep)) 25%, transparent);
+}
+.app .entry-match .ws-muted { line-height: 1.4; }
+.app .entry-match-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.app .entry-match.is-linked { flex-direction: row; align-items: center; gap: 10px; background: var(--ws-positive-soft); border-color: transparent; }
+.app .entry-match.is-linked > span { flex: 1; min-width: 0; font-size: var(--ws-fs-small); }
+.app .entry-match.is-linked > svg { color: var(--ws-positive); flex: 0 0 auto; }
