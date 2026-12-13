@@ -28,8 +28,6 @@ import { useWimmApp } from "./app/useWimmApp";
 import { buildView } from "./app/buildView";
 import HomeScreen from "./screens/HomeScreen";
 import BudgetScreen from "./screens/BudgetScreen";
-import FixedExpensesScreen from "./screens/FixedExpensesScreen";
-import CalendarScreen from "./screens/CalendarScreen";
 import PersonalScreen from "./screens/PersonalScreen";
 import WealthScreen from "./screens/WealthScreen";
 import ProjectionScreen from "./screens/ProjectionScreen";
@@ -510,9 +508,7 @@ export default function App() {
           )}
           {route === "pro" && <ProWorkspace native onOpenQuickAdd={()=>setMobileQuickAddOpen(true)} householdCurrentAccounts={currentAccounts.map(a=>({id:a.id,name:a.name,archived:a.archived}))} onHouseholdRefresh={load} onSetupActiveChange={setProSetupActive} />}
           {route === "home" && <HomeScreen view={view} />}
-          {route === "budget" && <BudgetScreen view={view} />}
-          {route === "fixed" && <FixedExpensesScreen view={view} />}
-          {route === "calendar" && <CalendarScreen view={view} />}
+          {(route === "budget" || route === "fixed" || route === "calendar") && <BudgetScreen view={view} tab={route} />}
           {route === "personal" && <PersonalScreen view={view} />}
 
           {route === "wealth" && <WealthScreen view={view} />}
@@ -576,7 +572,7 @@ export default function App() {
       </div>
       <nav className="bottom-nav" aria-label="Navigation principale mobile" data-tour="mobile-nav">
         {mobileNav.map(n=>(
-          <button type="button" key={n.id} className={route===n.id?"active":""}
+          <button type="button" key={n.id} className={route===n.id||(n.id==="budget"&&(route==="fixed"||route==="calendar"))?"active":""}
             data-tour-route={n.id} aria-current={route===n.id?"page":undefined} onClick={()=>navigate(n.id)}>
             {n.icon}<span>{n.label}</span>
           </button>

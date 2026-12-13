@@ -24,6 +24,10 @@ import {
   dateAt,
   dailyProjection,
   markIncomeSourceReceived,
+  incomeSourceReceived,
+  matchIncomeSource,
+  matchDue,
+  dailyAllowance,
 } from "./engine";
 import {
   personalProjection,
@@ -196,6 +200,8 @@ test("projection quotidienne : budget variable restant réparti à parts égales
     .filter((i) => i.title === "Courses")
     .reduce((sum, i) => sum - i.amount, 0);
   assert.equal(totalFoodDrop, totals.variableRemaining);
+  // Ces parts estimées sont marquées pour être regroupées à l'affichage.
+  assert.ok(points.flatMap((p) => p.items).filter((i) => i.title === "Courses").every((i) => i.kind === "budget"));
 });
 test("projection quotidienne : un mois passé est entièrement réel", () => {
   const s = fixture();
@@ -1388,4 +1394,89 @@ test("disponible : une hypothèse des Projections ne réserve rien", () => {
   assert.equal(monthEndAvailable(s).projectReserve, 0);
   s.projects[0].plan = false;
   assert.equal(monthEndAvailable(s).projectReserve, 20000);
+});
+
+test("salaire reçu : déduit de l'opération rattachée, et de nouveau attendu si on la supprime", () => {
+  const s = fixture();
+  const m = "2026-12";
+  s.incomeSources = [{ id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] }];
+  const src = s.incomeSources[0];
+  assert.equal(incomeSourceReceived(s, src, m), false);
+  s.transactions.push({ id: "sal", type: "income", amount: 153500, date: "2026-12-27",
+    description: "VIR SALAIRE", account: "current", incomeType: "Salaire", incomeSource: "q" });
+  assert.equal(incomeSourceReceived(s, src, m), true);
+  // Le mois d'après reste attendu.
+  assert.equal(incomeSourceReceived(s, src, "2027-01"), false);
+  s.transactions = [];
+  assert.equal(incomeSourceReceived(s, src, m), false);
+  // Les anciennes confirmations manuelles restent valables.
+  src.receivedMonths = [m];
+  assert.equal(incomeSourceReceived(s, src, m), true);
+});
+test("saisie d'un revenu : le salaire habituel proche en montant et en date est proposé", () => {
+  const s = fixture();
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] },
+    { id: "m", name: "Salaire Manue", amount: 248000, day: 27, frequency: "monthly", receivedMonths: [] },
+    { id: "p", name: "Prime annuelle", amount: 150000, day: 27, frequency: "annual", receivedMonths: [] },
+  ];
+  assert.equal(matchIncomeSource(s, 153000, "2026-12-26")?.id, "q");
+  assert.equal(matchIncomeSource(s, 250000, "2026-12-29")?.id, "m");
+  // Montant trop éloigné, date trop éloignée, ou montant invalide : rien.
+  assert.equal(matchIncomeSource(s, 90000, "2026-12-27"), undefined);
+  assert.equal(matchIncomeSource(s, 154000, "2026-12-05"), undefined);
+  assert.equal(matchIncomeSource(s, 0, "2026-12-27"), undefined);
+  // Déjà reçu ce mois-ci : plus proposé.
+  s.transactions.push({ id: "sal", type: "income", amount: 154000, date: "2026-12-27",
+    description: "Salaire", account: "current", incomeSource: "q" });
+  assert.equal(matchIncomeSource(s, 154000, "2026-12-27"), undefined);
+});
+test("saisie d'une dépense : l'échéance fixe non payée du même compte est proposée", () => {
+  const s = fixture();
+  s.rules = [
+    { id: "net", name: "Internet", amount: 3000, account: "current", start: "2026-01-08", interval: 1, count: 0, kind: "fixed" },
+    { id: "loyer", name: "Loyer", amount: 80000, account: "current", start: "2026-01-01", interval: 1, count: 0, kind: "fixed" },
+  ] as Rule[];
+  const due = matchDue(s, 2999, "2026-12-09", "current");
+  assert.equal(due?.rule.id, "net");
+  assert.equal(due?.date, "2026-12-08");
+  // Échéance de fin de mois réglée au début du mois suivant.
+  assert.equal(matchDue(s, 80000, "2026-12-30", "current")?.date, "2027-01-01");
+  // Autre compte, montant éloigné : rien.
+  assert.equal(matchDue(s, 3000, "2026-12-08", "save"), undefined);
+  assert.equal(matchDue(s, 6000, "2026-12-08", "current"), undefined);
+  // Déjà payée : plus proposée.
+  s.transactions.push({ id: "p", type: "expense", amount: 3000, date: "2026-12-08", description: "Internet",
+    account: "current", fixed: true, dueKey: "net:2026-12-08" });
+  assert.equal(matchDue(s, 3000, "2026-12-08", "current"), undefined);
+});
+
+test("import de relevé : rattachement automatique seulement si la ressemblance est nette", () => {
+  const s = fixture();
+  s.rules = [
+    { id: "net", name: "Internet", amount: 3000, account: "current", start: "2026-01-08", interval: 1, count: 0, kind: "fixed" },
+  ] as Rule[];
+  s.incomeSources = [{ id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] }];
+  // Montant exact à quelques jours : échéance reconnue.
+  assert.equal(matchDue(s, 3000, "2026-12-10", "current", { strict: true })?.rule.id, "net");
+  // Montant voisin (restaurant à 29,50 €) ou date trop loin : rien d'automatique.
+  assert.equal(matchDue(s, 2950, "2026-12-08", "current", { strict: true }), undefined);
+  assert.equal(matchDue(s, 3000, "2026-12-15", "current", { strict: true }), undefined);
+  // Salaire à ±5 %, à 5 jours près.
+  assert.equal(matchIncomeSource(s, 150000, "2026-12-26", { strict: true })?.id, "q");
+  assert.equal(matchIncomeSource(s, 140000, "2026-12-27", { strict: true }), undefined);
+  assert.equal(matchIncomeSource(s, 154000, "2026-12-20", { strict: true }), undefined);
+});
+
+test("reste par jour : réparti sur les jours restants, aujourd'hui compris", () => {
+  // 13 décembre : 19 jours jusqu'au 31 inclus.
+  assert.equal(dailyAllowance(56000, "2026-12", "2026-12-13"), 2947);
+  // Dernier jour du mois : tout le reste.
+  assert.equal(dailyAllowance(56000, "2026-12", "2026-12-31"), 56000);
+  // Mois à venir : tout le mois (février 2027 = 28 jours).
+  assert.equal(dailyAllowance(28000, "2027-02", "2026-12-13"), 1000);
+  // Mois passé, reste nul ou dépassé : rien à afficher.
+  assert.equal(dailyAllowance(56000, "2026-11", "2026-12-13"), null);
+  assert.equal(dailyAllowance(0, "2026-12", "2026-12-13"), null);
+  assert.equal(dailyAllowance(-2400, "2026-12", "2026-12-13"), null);
 });

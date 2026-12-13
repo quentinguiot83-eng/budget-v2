@@ -3,10 +3,11 @@
 import { type BankRow, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
 import type { BankDraft } from "../../BankReconciliation";
 import { revisePaymentPlan, removeCreditPlan } from "../../creditSchedules";
-import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, markIncomeSourceReceived } from "../../engine";
+import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, dues, matchDue, matchIncomeSource } from "../../engine";
 import { favoriteFromTransaction, checkFavorite, quickSuggestions } from "../../quickEntry";
 import { SortableList } from "../../SortableList";
 import SwipeActions from "../../SwipeActions";
+import EntryMatch from "../../EntryMatch";
 import TransactionQuickAssist from "../../TransactionQuickAssist";
 import { type Field, Row } from "../../ui";
 import { Pencil, CalendarDays, Plus, Trash2, ArrowLeftRight, ArrowDownLeft, ArrowUpRight, Check } from "lucide-react";
@@ -46,6 +47,7 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
 
   async function importBankDrafts(drafts: BankDraft[], sourceRows: BankRow[], accountId: string) {
     if(!drafts.length||drafts.length>2500)throw Error("Sélection bancaire invalide.");
+    let linked=0;
     await change(d => {
       const target=d.accounts.find(a=>a.id===accountId&&!a.archived&&a.group==="current");
       if(!target)throw Error("Ce compte courant n’est plus disponible.");
@@ -63,10 +65,18 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
         if(draft.date<target.date||draft.date>today())throw Error("Opération en dehors de la période de ce compte.");
         if(draft.type==="expense" && !d.categories.some(c=>c.id===draft.category&&!c.archived))
           throw Error("Catégorie manquante ou archivée pour une dépense.");
-        // Imported credits are not assumed to be salary; internal transfers must be excluded manually.
-        d.transactions.push({...draft,id:uid(),incomeType:draft.type==="income"?"Autre":undefined});
+        // Un crédit n'est pas supposé être un salaire, sauf s'il correspond nettement
+        // à un revenu habituel attendu ; une dépense au montant exact d'une échéance
+        // à payer la règle. Les virements internes restent à exclure à la main.
+        const due=draft.type==="expense"?matchDue(d,draft.amount,draft.date,accountId,{strict:true}):undefined;
+        const source=draft.type==="income"?matchIncomeSource(d,draft.amount,draft.date,{strict:true}):undefined;
+        if(due||source)linked++;
+        d.transactions.push({...draft,id:uid(),
+          incomeType:draft.type==="income"?(source?"Salaire":"Autre"):undefined,
+          ...(source?{incomeSource:source.id}:{}),
+          ...(due?{dueKey:due.key,fixed:true,loanId:due.rule.loanId}:{})});
       }
-    }, "Rapprochement bancaire : "+drafts.length+" opération(s)");
+    }, "Rapprochement bancaire : "+drafts.length+" opération(s)"+(linked?" dont "+linked+" reconnue(s)":""));
   }
 
   function duplicateTransaction(t: Tx) {
@@ -302,7 +312,8 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
   }
   function transactionAssist(type: "expense" | "income") {
     return {
-      render: (values: Record<string, string>, apply: (patch: Record<string, string>) => void) => (
+      render: (values: Record<string, string>, apply: (patch: Record<string, string>) => void) => (<>
+        <EntryMatch state={s} type={type} values={values} apply={apply}/>
         <TransactionQuickAssist
           state={s}
           type={type}
@@ -310,7 +321,7 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
           apply={apply}
           removeFavorite={removeQuickFavorite}
         />
-      ),
+      </>),
       infer: (name: string, value: string, values: Record<string, string>) => {
         if (name !== "description" || value.trim().length < 3 ||
             (type === "expense" && values.expenseKind !== "once")) return undefined;
@@ -426,13 +437,13 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
               {
                 ...choice(
                   "matchSource",
-                  "Revenu habituel reçu",
+                  "Revenu habituel",
                   [
                     ["", "Aucun / autre revenu"],
                     ...s.incomeSources.map((src) => [src.id, src.name] as [string, string]),
                   ],
-                  "",
-                  "Pour un salaire : le marque comme reçu ce mois-ci dans Réglages → Revenus, pour qu'il n'apparaisse plus « à confirmer ».",
+                  existing?.incomeSource ?? "",
+                  "Rattaché à un revenu habituel, il compte comme reçu pour le mois de l’opération. Le supprimer le fait redevenir attendu.",
                 ),
                 required: false,
               },
@@ -466,6 +477,10 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
                   v.account,
                 incomeType:
                   v.incomeType,
+                incomeSource:
+                  v.matchSource !== undefined
+                    ? v.matchSource || undefined
+                    : existing?.incomeSource,
                 budgetMonth:
                   v.incomeType ===
                   "Salaire"
@@ -495,11 +510,8 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
                   tx,
                 );
 
-              // Revenu habituel correspondant : marqué reçu pour le mois où
-              // il tombe réellement, comme la case à cocher dans Réglages →
-              // Revenus (même synchronisation du rappel global).
-              if (v.matchSource && v.incomeType === "Salaire")
-                markIncomeSourceReceived(d, v.matchSource, month(v.date));
+              // Le revenu habituel rattaché (incomeSource) compte comme reçu
+              // pour le mois de l'opération : rien d'autre à cocher.
 
             },
             "Revenu enregistré",
@@ -838,6 +850,8 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
       ...(openingThisMonth()
         ? [{ ...openingPaidField(), showWhen: { field: "expenseKind", values: ["fixed"] } }]
         : []),
+      // Échéance reconnue et acceptée dans la carte de suggestion.
+      { name: "matchDue", label: "", type: "hidden", value: "", showWhen: { field: "expenseKind", values: ["once"] } },
     ];
 
 
@@ -863,6 +877,33 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
             throw Error(
               "Le montant doit être supérieur à zéro.",
             );
+
+          // Échéance reconnue à la saisie : l'opération la règle, comme
+          // « Valider » dans le calendrier (pas de doublon).
+          if (v.matchDue) {
+            const m = month(v.date);
+            const due = [shiftMonth(m, -1), m, shiftMonth(m, 1)].flatMap((x) => dues(s, x))
+              .find((x) => x.key === v.matchDue);
+            if (!due) throw Error("Échéance introuvable.");
+            ensureCashPayment(v.account, amount);
+            await change((d) => {
+              if (d.transactions.some((t) => t.dueKey === due.key))
+                throw Error("Cette échéance est déjà payée.");
+              d.transactions.push({
+                id: uid(),
+                type: "expense",
+                amount,
+                date: v.date,
+                description: v.description || due.rule.name,
+                account: v.account,
+                category: v.category || due.rule.category || undefined,
+                fixed: true,
+                dueKey: due.key,
+                loanId: due.rule.loanId,
+              });
+            }, "Échéance " + due.rule.name + " payée");
+            return;
+          }
 
           // Une dépense datée dans le futur devient une échéance ponctuelle
           // (une seule fois), à valider plus tard depuis les Dépenses
