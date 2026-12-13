@@ -316,22 +316,34 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
     );
 
   }
+  function calcLine(label: string, value: number, sign: -1 | 0 | 1, sub?: string) {
+    return <div className="calc-row">
+      <span><span>{label}</span>{sub && <small>{sub}</small>}</span>
+      <strong className={sign < 0 ? "negative-money" : sign > 0 ? "positive-money" : undefined}>
+        {sign < 0 ? "− " : sign > 0 ? "+ " : ""}{money(value)}
+      </strong>
+    </div>;
+  }
   function availableInfoButton() {
     const a = availableThisMonth;
     return (<button type="button" className="ws-info" aria-label="Informations : Balance prévisionnelle du mois" onClick={() => explain(
             "Calcul de la balance prévisionnelle du mois",
             <>
-              <p>Ce qu’il devrait rester sur tes comptes courants le {dateLabel(a.end)}, si le mois se déroule comme prévu. Calcul au {dateLabel(today())}.</p>
-              <Row title="Solde actuel des comptes courants" value={money(a.cash)} />
-              <Row title="Revenus encore attendus ce mois" value={"+ " + money(a.remainingIncome)} />
-              {a.futureIncome > 0 && <Row title="Revenu déjà daté, même pour un autre mois" value={"+ " + money(a.futureIncome)} />}
-              <Row title="Charges et sorties à venir" value={"− " + money(a.fixed + a.committed)} />
-              <Row title="Budgets variables restants" value={"− " + money(a.variableRemaining)} />
-              <Row title="Épargne restant à verser" value={"− " + money(a.savings)} />
-              {a.projectReserve > 0 && <Row title="Projets à financer ce mois" value={"− " + money(a.projectReserve)} />}
-              <Row title="Balance prévisionnelle du mois" value={money(a.available)} />
-              <p>Ce montant ne bouge pas quand une opération prévue se produit (un salaire arrive, une facture est payée,
-                un virement d’épargne est fait) : seul un imprévu le fait varier.</p>
+              <p className="calc-note" style={{ marginTop: 0 }}>Ce qu’il restera sur tes comptes courants le {dateLabel(a.end)} si le mois se passe comme prévu.</p>
+              <div className="calc-list">
+                {calcLine("Sur tes comptes aujourd’hui", a.cash, 0)}
+                {a.remainingIncome > 0 && calcLine("Revenus encore attendus", a.remainingIncome, 1)}
+                {a.futureIncome > 0 && calcLine("Revenu déjà daté", a.futureIncome, 1, "Même s’il finance un autre mois")}
+                {a.fixed + a.committed > 0 && calcLine("Charges à venir", a.fixed + a.committed, -1, "Fixes, crédits, paiements programmés")}
+                {a.variableRemaining > 0 && calcLine("Budgets du quotidien restants", a.variableRemaining, -1)}
+                {a.savings > 0 && calcLine("Épargne à verser", a.savings, -1)}
+                {a.projectReserve > 0 && calcLine("Projets à financer", a.projectReserve, -1)}
+              </div>
+              <div className={"calc-total" + (a.available < 0 ? " is-negative" : "")}>
+                <span>Balance prévisionnelle</span>
+                <strong className={a.available < 0 ? "negative-money" : "positive-money"}>{money(a.available)}</strong>
+              </div>
+              <p className="calc-note">Ce chiffre ne bouge pas quand ce qui est prévu arrive (salaire, facture, épargne) : seul un imprévu le fait varier.</p>
             </>,
           )}><Info size={17} /></button>);
   }

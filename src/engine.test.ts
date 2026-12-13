@@ -27,6 +27,7 @@ import {
   incomeSourceReceived,
   matchIncomeSource,
   matchDue,
+  dailyAllowance,
 } from "./engine";
 import {
   personalProjection,
@@ -199,6 +200,8 @@ test("projection quotidienne : budget variable restant réparti à parts égales
     .filter((i) => i.title === "Courses")
     .reduce((sum, i) => sum - i.amount, 0);
   assert.equal(totalFoodDrop, totals.variableRemaining);
+  // Ces parts estimées sont marquées pour être regroupées à l'affichage.
+  assert.ok(points.flatMap((p) => p.items).filter((i) => i.title === "Courses").every((i) => i.kind === "budget"));
 });
 test("projection quotidienne : un mois passé est entièrement réel", () => {
   const s = fixture();
@@ -1463,4 +1466,17 @@ test("import de relevé : rattachement automatique seulement si la ressemblance 
   assert.equal(matchIncomeSource(s, 150000, "2026-12-26", { strict: true })?.id, "q");
   assert.equal(matchIncomeSource(s, 140000, "2026-12-27", { strict: true }), undefined);
   assert.equal(matchIncomeSource(s, 154000, "2026-12-20", { strict: true }), undefined);
+});
+
+test("reste par jour : réparti sur les jours restants, aujourd'hui compris", () => {
+  // 13 décembre : 19 jours jusqu'au 31 inclus.
+  assert.equal(dailyAllowance(56000, "2026-12", "2026-12-13"), 2947);
+  // Dernier jour du mois : tout le reste.
+  assert.equal(dailyAllowance(56000, "2026-12", "2026-12-31"), 56000);
+  // Mois à venir : tout le mois (février 2027 = 28 jours).
+  assert.equal(dailyAllowance(28000, "2027-02", "2026-12-13"), 1000);
+  // Mois passé, reste nul ou dépassé : rien à afficher.
+  assert.equal(dailyAllowance(56000, "2026-11", "2026-12-13"), null);
+  assert.equal(dailyAllowance(0, "2026-12", "2026-12-13"), null);
+  assert.equal(dailyAllowance(-2400, "2026-12", "2026-12-13"), null);
 });

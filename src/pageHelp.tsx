@@ -3,13 +3,13 @@
 export const PAGE_HELP: Record<string, { title: string; points: [string, string][] }> = {
   home: { title: "L’accueil en 3 points", points: [
     ["Ton solde et ton disponible", "En haut, ce que tu as sur ton compte. En vert, ce qu’il te restera à la fin du mois une fois tes charges et ton épargne passées."],
-    ["Revenus et dépenses du mois", "Touche-les pour voir le détail des opérations."],
+    ["Revenus, dépenses, évolution", "Touche revenus ou dépenses pour voir le détail, et la courbe pour suivre ton solde jour par jour."],
     ["À faire", "Les échéances à valider, le salaire à confirmer, l’épargne à verser : tout ce qui attend une action."],
   ] },
   budget: { title: "Le Budget en 3 points", points: [
-    ["Le chiffre en haut", "Ce que tu as dépensé ce mois, comparé à ce que tu avais prévu."],
+    ["Le chiffre en haut", "Ce qu’il te reste à dépenser sur tes budgets variables, et combien par jour."],
     ["Une ligne par catégorie", "Touche-la pour voir ses dépenses, glisse-la pour la modifier."],
-    ["Fixes, Opérations, Calendrier", "Les raccourcis vers tes charges, ton historique et tes échéances."],
+    ["Variables, Fixes, Calendrier", "Trois onglets : tes budgets du quotidien, tes charges fixes et le calendrier des échéances."],
   ] },
   wealth: { title: "Le Patrimoine en 3 points", points: [
     ["Le total", "Tes comptes courants et tes placements, hors épargne voyage."],
