@@ -1,9 +1,9 @@
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth } from "../engine";
 import FirstSteps from "../FirstSteps";
 import { personalBalance } from "../personal";
 import { Row, Progress } from "../ui";
-import { Info, ChevronRight, ChevronDown, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
+import { Info, ChevronRight, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
 import type { WimmView } from "../app/buildView";
 import { LazyMonthBalanceChart } from "../app/shared";
 
@@ -15,14 +15,13 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     currentBalance, declineRepeatedBudget, editSharedCash, exceededBudgets, explain,
     historical, historicalCategories, historicalExpenses, historicalIncome, historicalSavings,
     historicalTripExpense, homeMonthSections, householdCashBalance, interestDue,
-    interestReviewYear, monthBalancePoints, navigate, personalOwnerId, ps, raiseRepeatedBudget, recentExpenses,
+    interestReviewYear, monthBalancePoints, navigate, personalOwnerId, ps, raiseRepeatedBudget, recentTransactions,
     repeatedBudgetAlerts, reviewAccountInterest, s, salaryAlert, salaryPlannedDate,
     savingMonthMarkedDone, savingsPanel, savingsTarget, selectedMonth,
     setTxCategoryFilter, setTxFilter,
     totals, txDetails, txRows,
   } = view;
 
-  const [chartOpen, setChartOpen] = useState(false);
   const lowestPoint = monthBalancePoints.reduce(
     (min, p) => p.balance < min.balance ? p : min, monthBalancePoints[0],
   );
@@ -56,32 +55,36 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           </span>
           <span className={`ws-key${currentBalance < 0 ? " ws-negative" : ""}`}>{money(currentBalance)}</span>
           <span className="ws-muted">Solde actuel · {dateLabel(today())}</span>
-          {showAvailable && (
-            <div className={`ws-highlight${available < 0 ? " is-negative" : ""}`} data-tour="home-available">
-              <span className="ws-head-title">Balance prévisionnelle du mois {availableInfoButton()}</span>
-              <span className={`ws-figure${available > 0 ? " ws-positive" : available < 0 ? " ws-negative" : ""}`}>{money(available)}</span>
+          {homeMonthSections.showInteractiveDashboard && (
+            <div className="ws-hero-figures" data-tour="home-available">
+              <button type="button" data-tour="home-income" onClick={() => { navigate("transactions"); setTxFilter("income"); }}
+                aria-label={"Revenus du mois : " + money(totals.income) + ". Voir les revenus"}>
+                <span className="ws-muted">Revenus</span>
+                <span className="ws-hero-figure ws-positive">{money(totals.income)}</span>
+              </button>
+              <button type="button" data-tour="home-expenses" onClick={() => { navigate("transactions"); setTxFilter("expense"); }}
+                aria-label={"Dépenses du mois : " + money(totals.spending) + ". Voir les dépenses"}>
+                <span className="ws-muted">Dépenses</span>
+                <span className="ws-hero-figure">{money(totals.spending)}</span>
+              </button>
+              {showAvailable && (
+                <div className={available < 0 ? "is-negative" : available > 0 ? "is-positive" : undefined}>
+                  <span className="ws-muted ws-head-title">Balance prévisionnelle {availableInfoButton()}</span>
+                  <span className={`ws-hero-figure${available > 0 ? " ws-positive" : available < 0 ? " ws-negative" : ""}`}>{money(available)}</span>
+                </div>
+              )}
             </div>
           )}
         </section>
       )}
 
       {homeMonthSections.showAccountBalances && !!current && !!lowestPoint && (
-        <details className="ws-card ws-collapsible" aria-label="Évolution du solde sur le mois"
-          onToggle={e => setChartOpen(e.currentTarget.open)}>
-          <summary>
-            <div className="ws-head">
-              <span className="ws-head-title"><h2 className="ws-card-title">Évolution du compte</h2></span>
-              <ChevronDown size={20} className="ws-chevron ws-collapse-icon" aria-hidden="true"/>
-            </div>
-            <div className="month-balance-chart-lowest">
-              <span className="ws-muted">Point le plus bas · {dateLabel(lowestPoint.date)}</span>
-              <strong className={lowestPoint.balance < 0 ? "ws-negative" : undefined}>{money(lowestPoint.balance)}</strong>
-            </div>
-          </summary>
-          {chartOpen && <Suspense fallback={<div className="chart-loading"/>}>
+        <section className="ws-card" aria-label="Évolution du solde sur le mois">
+          <h2 className="ws-card-title">Évolution du compte</h2>
+          <Suspense fallback={<div className="chart-loading"/>}>
             <LazyMonthBalanceChart points={monthBalancePoints}/>
-          </Suspense>}
-        </details>
+          </Suspense>
+        </section>
       )}
 
       {homeMonthSections.showMonthlyReview && <section className="card home-monthly-report" aria-label={"Bilan financier de "+monthLabel(selectedMonth)}>
@@ -143,19 +146,6 @@ export default function HomeScreen({ view }: { view: WimmView }) {
       </section>}
 
       {homeMonthSections.showInteractiveDashboard && (<>
-        <section className="ws-card ws-split" aria-label="Revenus et dépenses du mois">
-          <button type="button" data-tour="home-income" onClick={() => { navigate("transactions"); setTxFilter("income"); }}
-            aria-label={"Revenus du mois : " + money(totals.income) + ". Voir les revenus"}>
-            <span className="ws-muted">Revenus</span>
-            <span className="ws-figure ws-positive">{money(totals.income)}</span>
-          </button>
-          <button type="button" data-tour="home-expenses" onClick={() => { navigate("transactions"); setTxFilter("expense"); }}
-            aria-label={"Dépenses du mois : " + money(totals.spending) + ". Voir les dépenses"}>
-            <span className="ws-muted">Dépenses</span>
-            <span className="ws-figure ws-negative">{money(totals.spending)}</span>
-          </button>
-        </section>
-
         {homeMonthSections.showPersonalAccount && ps.account && !s.hidden.includes("personal") && (
           <section className="ws-card ws-list" data-tour="home-personal">
             <button type="button" className="ws-row" onClick={() => navigate("personal")} aria-label="Ouvrir mon compte perso">
@@ -236,26 +226,30 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           </section>
         )}
 
-        <section className="ws-card ws-list" aria-label="Dernières dépenses du mois">
+        <section className="ws-card ws-list" aria-label="Dernières transactions du mois">
           <div className="ws-head" style={{ paddingTop: 8 }}>
-            <h2 className="ws-card-title">Dernières dépenses</h2>
+            <h2 className="ws-card-title">Dernières transactions</h2>
             <button type="button" className="ws-link"
-              onClick={() => { navigate("transactions"); setTxFilter("expense"); setTxCategoryFilter(""); }}>
+              onClick={() => { navigate("transactions"); setTxFilter(""); setTxCategoryFilter(""); }}>
               Tout voir <ChevronRight size={16} aria-hidden="true"/>
             </button>
           </div>
-          {recentExpenses.length ? recentExpenses.map((tx) => (
+          {recentTransactions.length ? recentTransactions.map((tx) => (
             <button type="button" className="ws-row" key={tx.id} onClick={() => txDetails(tx)} title={tx.description}>
               <span className="ws-row-main">
-                <span className="ws-row-title">{tx.description || "Dépense"}</span>
-                <span className="ws-row-sub">{dateLabel(tx.date)} · {tx.trip
-                  ? s.trips.find((trip) => trip.id === tx.trip)?.name || "Projet"
-                  : s.categories.find((category) => category.id === tx.category)?.name || "Autre"}
+                <span className="ws-row-title">{tx.description || (tx.type === "income" ? "Revenu" : "Dépense")}</span>
+                <span className="ws-row-sub">{dateLabel(tx.date)} · {tx.type === "income"
+                  ? "Revenu"
+                  : tx.trip
+                    ? s.trips.find((trip) => trip.id === tx.trip)?.name || "Projet"
+                    : s.categories.find((category) => category.id === tx.category)?.name || "Autre"}
                   {isPersonalBudgetExpense(tx) && expenseBudgetMonth(tx) !== month(tx.date) ? " · budget " + monthLabel(expenseBudgetMonth(tx)) : ""}</span>
               </span>
-              <span className="ws-amount ws-negative">−{money(Math.abs(tx.amount))}</span>
+              {tx.type === "income"
+                ? <span className="ws-amount ws-positive">+{money(Math.abs(tx.amount))}</span>
+                : <span className="ws-amount ws-negative">−{money(Math.abs(tx.amount))}</span>}
             </button>
-          )) : <p className="ws-muted" style={{ padding: "8px 0 12px" }}>Aucune dépense enregistrée pour ce mois.</p>}
+          )) : <p className="ws-muted" style={{ padding: "8px 0 12px" }}>Aucune opération enregistrée pour ce mois.</p>}
         </section>
       </>)}
     </div>

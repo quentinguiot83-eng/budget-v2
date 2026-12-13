@@ -98,6 +98,25 @@
 }
 .app .ws-highlight.is-negative { background: color-mix(in srgb, var(--ws-negative) 11%, var(--surface)); }
 
+/* Trois chiffres du mois sous le solde (revenus, dépenses, balance prévisionnelle). */
+.app .ws-hero-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.app .ws-hero-figures > * {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 4px; min-width: 0;
+  padding: 10px; border: 0; border-radius: var(--ws-radius-field); font: inherit; text-align: left; color: var(--ink);
+  background: color-mix(in srgb, var(--border) 35%, var(--surface));
+}
+.app .ws-hero-figures > button { cursor: pointer; }
+.app .ws-hero-figures > .is-positive { background: var(--ws-positive-soft); }
+.app .ws-hero-figures > .is-negative { background: color-mix(in srgb, var(--ws-negative) 11%, var(--surface)); }
+.app .ws-hero-figures .ws-muted { line-height: 1.25; }
+.app .ws-hero-figures > div { position: relative; }
+.app .ws-hero-figures > div .ws-head-title { display: block; padding-right: 18px; }
+.app .ws-hero-figures > div .ws-info { position: absolute; top: 6px; right: 4px; }
+.app .ws-hero-figure {
+  font: 800 .95rem/1.2 Manrope, -apple-system, sans-serif; font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em; overflow-wrap: anywhere;
+}
+
 /* Lignes de liste : un titre, un sous-titre, une valeur, une flèche. */
 .app .ws-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
