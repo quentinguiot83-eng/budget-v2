@@ -2,7 +2,7 @@
 // Extrait de useWimmApp.tsx : fonctions recréées à chaque rendu, comme avant.
 import { validateAccountName } from "../../accountNames";
 import { accountLinks, canDeleteAccount, removeAccountSafely, canArchiveAccount, accountRemovalBlockers } from "../../accountRemoval";
-import { balance, euro, uid, today, month, type Account, money, estimatedAnnualInterest, type Category, personalBudgetEnvelope, personalEnvelope, monthLabel, type Trip, monthlyPlan, isSavingsTransfer, savingsBudgetMonth, type Tx, stats, deposits, type Project } from "../../engine";
+import { balance, euro, uid, today, month, type Account, money, estimatedAnnualInterest, type Category, personalBudgetEnvelope, personalEnvelope, monthLabel, type Trip, monthlyPlan, isSavingsTransfer, savingsBudgetMonth, type Tx, stats, deposits, type Project, savingsBasis } from "../../engine";
 import { seedStarterCategories } from "../../starterCategories";
 import { amountField, field, choice, toggle } from "../shared";
 import type { WimmCore } from "../useWimmApp";
@@ -747,10 +747,7 @@ export function createAccountActions(ctx: WimmCore & BaseActions) {
           );
         if (tx.savingMonth) {
           const monthStats = stats(s, tx.savingMonth);
-          const monthCapacity =
-            monthStats.salaryIncome > 0
-              ? monthStats.actualCapacity
-              : monthStats.capacity;
+          const monthCapacity = savingsBasis(s, tx.savingMonth).capacity;
           const remainingCapacity = Math.max(
             0,
             monthCapacity - monthStats.saved,

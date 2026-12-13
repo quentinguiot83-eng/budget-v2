@@ -2,7 +2,7 @@
 // Extrait de useWimmApp.tsx : fonctions recréées à chaque rendu, comme avant.
 import { categoryUsage, deleteArchivedCategory, categoryReplacements } from "../../categoryDeletion";
 import { CategoryGlyph } from "../../CategoryGlyph";
-import { type Category, uid, euro, budget, month, consecutiveBudgetOverruns, personalBudgetEnvelope, personalEnvelope, dateLabel, today, money, monthLabel, isSavingsTransfer, savingsBudgetMonth } from "../../engine";
+import { type Category, uid, euro, budget, month, consecutiveBudgetOverruns, personalBudgetEnvelope, personalEnvelope, dateLabel, today, money, monthLabel, isSavingsTransfer, savingsBudgetMonth, savingsBasis } from "../../engine";
 import type { InlineChoiceCreator, QuickCategoryDraft } from "../../InlineCategoryCreator";
 import { projectionMoney } from "../../projectionMoney";
 import SwipeActions from "../../SwipeActions";
@@ -364,22 +364,31 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
 
   function calc() {
     const displayMoney = route === "projection" ? projectionMoney : money;
-    const incomeUsed = totals.plannedIncome;
-    const capacityUsed = totals.capacity;
+    // Même base que l'objectif d'épargne : salaires réels dès qu'ils sont
+    // arrivés, estimation pour ceux encore attendus (mois figé : prévision).
+    const basis = totals.forecast ? undefined : savingsBasis(s, selectedMonth);
+    const real = !!basis && !basis.estimated;
+    const incomeUsed = basis ? basis.income : totals.plannedIncome;
+    const capacityUsed = basis ? basis.capacity : totals.capacity;
 
     explain(
       "Calcul de la capacité d’épargne",
       <>
         <p className="muted capacity-intro">
-          Estimation pour {monthLabel(selectedMonth)} : revenus prévus, moins charges fixes et budgets variables.
-          Ce n’est pas le solde disponible sur tes comptes.
+          {real
+            ? <>Pour {monthLabel(selectedMonth)} : salaires reçus{basis!.pending > 0 ? " et salaires encore attendus" : ""}, moins charges fixes et budgets variables.</>
+            : <>Estimation pour {monthLabel(selectedMonth)} : revenus prévus, moins charges fixes et budgets variables.</>}
+          {" "}Ce n’est pas le solde disponible sur tes comptes.
         </p>
 
         <div className="capacity-summary">
-          <Row title="Revenus prévus" value={displayMoney(incomeUsed)} />
+          {real ? <>
+            <Row title="Salaires reçus" value={displayMoney(basis!.received)} />
+            {basis!.pending > 0 && <Row title="Salaires encore attendus" sub="Estimation (Réglages → Revenus)" value={displayMoney(basis!.pending)} />}
+          </> : <Row title="Revenus prévus" value={displayMoney(incomeUsed)} />}
           <Row title="Charges fixes" value={"− " + displayMoney(totals.fixed)} />
           <Row title="Budgets variables" value={"− " + displayMoney(totals.variable)} />
-          <Row title="Capacité d’épargne estimée" value={displayMoney(capacityUsed)} />
+          <Row title={real && !basis!.pending ? "Capacité d’épargne" : "Capacité d’épargne estimée"} value={displayMoney(capacityUsed)} />
         </div>
 
         <details className="capacity-detail-toggle">

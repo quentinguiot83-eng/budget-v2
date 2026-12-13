@@ -5,7 +5,7 @@
 // domaine ; chacune reçoit le noyau et les fabriques précédentes.
 import { rpc, api } from "../api";
 import { type AppearanceMode, readAppearanceMode, applyAppearance } from "../appearance";
-import { month, emptyState, project, stats, isPersonalBudgetExpense, expenseBudgetMonth, today, monthEndAvailable, dailyProjection, budgetOverruns, consecutiveBudgetOverruns, monthlyPlan } from "../engine";
+import { month, emptyState, project, stats, isPersonalBudgetExpense, expenseBudgetMonth, today, monthEndAvailable, dailyProjection, budgetOverruns, consecutiveBudgetOverruns, monthlyPlan, savingsBasis } from "../engine";
 import { emptyPersonalState } from "../personal";
 import { useTripCoverUrls } from "../tripCovers";
 import type { Session } from "@supabase/supabase-js";
@@ -146,8 +146,7 @@ function useWimmCore() {
     !a.archived && a.group !== "current" && a.group !== "personal" && a.rate > 0 &&
     a.date <= String(interestReviewYear) + "-12-31" && !a.interestReviews?.[String(interestReviewYear)]),
   [s, availableDate, interestReviewYear]);
-  const savingsCapacity =
-    totals.salaryIncome > 0 ? totals.actualCapacity : totals.capacity;
+  const savingsCapacity = savingsBasis(s, selectedMonth).capacity;
   const savingMonthMarkedDone =
     (s.savingDoneMonths ?? []).includes(selectedMonth);
 

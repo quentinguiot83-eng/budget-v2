@@ -30,6 +30,7 @@ import {
   dailyAllowance,
   salaryReminderFor,
   pendingSalaryEstimate,
+  savingsBasis,
 } from "./engine";
 import {
   personalProjection,
@@ -1542,12 +1543,20 @@ test("épargne du mois : un salaire arrivé compte pour son montant réel, l'aut
   const planned = () => Object.values(monthlyPlan(s, m).amounts).reduce((a, b) => a + b, 0);
   // Aucun salaire : estimation.
   assert.equal(pendingSalaryEstimate(s, m), 0);
+  assert.equal(savingsBasis(s, m).estimated, true);
+  assert.equal(savingsBasis(s, m).income, stats(s, m).plannedIncome);
   assert.equal(planned(), Math.max(0, 400000 - charges()));
   // Manue arrivée (2 480 €) : réel pour elle, estimé pour Quentin (1 500 €).
   s.transactions.push({ id: "a", type: "income", amount: 248000, date: today(), budgetMonth: m,
     description: "Salaire Manue", account: "current", incomeType: "Salaire", incomeSource: "m" });
   assert.equal(pendingSalaryEstimate(s, m), 150000);
   assert.equal(planned(), Math.max(0, 248000 + 150000 - charges()));
+  // L'explication (i) et le contrôle des virements utilisent la même base.
+  const basis = savingsBasis(s, m);
+  assert.equal(basis.estimated, false);
+  assert.equal(basis.received, 248000);
+  assert.equal(basis.pending, 150000);
+  assert.equal(basis.capacity, 398000 - charges());
   // Les deux arrivés : réel uniquement.
   s.transactions.push({ id: "b", type: "income", amount: 151000, date: today(), budgetMonth: m,
     description: "Salaire Quentin", account: "current", incomeType: "Salaire", incomeSource: "q" });

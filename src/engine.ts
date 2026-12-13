@@ -1861,25 +1861,23 @@ export function pendingSalaryEstimate(s: State, m: string) {
     .reduce((sum, src) => sum + src.amount, 0);
 }
 
+/** Base de l'épargne du mois, partagée par l'objectif, son explication (i)
+ * et le contrôle des virements. Aucun salaire arrivé (mois futur compris) :
+ * revenus estimés. Sinon : salaires réels arrivés, plus l'estimation des
+ * revenus habituels encore attendus. */
+export function savingsBasis(s: State, m: string) {
+  const st = stats(s, m);
+  const charges = st.fixed + st.variable;
+  if (st.salaryIncome <= 0)
+    return { estimated: true, received: 0, pending: 0, income: st.plannedIncome, charges, capacity: st.capacity };
+  const pending = pendingSalaryEstimate(s, m);
+  const income = st.salaryIncome + pending;
+  return { estimated: false, received: st.salaryIncome, pending, income, charges, capacity: income - charges };
+}
+
 export function monthlyPlan(s: State, m: string) {
 
-  const { capacity, actualCapacity, salaryIncome } = stats(s, m);
-
-  const hasRealIncome = salaryIncome > 0;
-
-  // Pour un mois où un salaire a déjà été saisi,
-
-  // le plan d'épargne se base sur les salaires réels uniquement.
-
-  // Sinon, il utilise l'estimation mensuelle.
-
-  // Deux salaires attendus et un seul arrivé : le premier compte pour son
-  // montant réel, l'autre pour son montant estimé (Réglages → Revenus).
-  const planCapacity = hasRealIncome
-
-    ? actualCapacity + pendingSalaryEstimate(s, m)
-
-    : capacity;
+  const planCapacity = savingsBasis(s, m).capacity;
 
   const bs = Object.fromEntries(
 
