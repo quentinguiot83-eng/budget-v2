@@ -67,12 +67,24 @@ export default function MonthBalanceChart({ points }: { points: DailyProjectionP
   const todayIndex = points.findIndex((p) => p.date === today());
   const ticks = [1, 10, 20, data[data.length - 1].day].filter((v, i, a) => a.indexOf(v) === i);
   const dayChange = active.items.reduce((sum, item) => sum + item.amount, 0);
+  // Les parts estimées des budgets variables tombent chaque jour : une seule
+  // ligne suffit, le détail par catégorie encombre la liste.
+  const budgetShare = active.items.filter((item) => item.kind === "budget");
+  const dayItems = active.items.filter((item) => item.kind !== "budget");
+  const budgetShareTotal = budgetShare.reduce((sum, item) => sum + item.amount, 0);
+  const dayTitle = weekday(active.date).replace(/^./, (c) => c.toUpperCase()) + " " + Number(active.date.slice(8, 10));
 
   return (
     <div className="month-balance-chart">
-      <div className="month-balance-chart-lowest" aria-live="polite">
-        <span className="ws-muted">{active.real ? "Solde" : "Solde prévu"} · {dateLabel(active.date)}</span>
-        <strong className={active.balance < 0 ? "ws-negative" : undefined}>{money(active.balance)}</strong>
+      <div className="month-balance-chart-day">
+        <button type="button" className="icon" aria-label="Jour précédent" disabled={index <= 0}
+          onClick={() => setSelected(Math.max(0, index - 1))}><ChevronLeft size={19} /></button>
+        <div className="month-balance-chart-day-label" aria-live="polite">
+          <span className="ws-muted">{dayTitle} · {active.real ? "solde" : "solde prévu"}</span>
+          <strong className={active.balance < 0 ? "ws-negative" : undefined}>{money(active.balance)}</strong>
+        </div>
+        <button type="button" className="icon" aria-label="Jour suivant" disabled={index >= points.length - 1}
+          onClick={() => setSelected(Math.min(points.length - 1, index + 1))}><ChevronRight size={19} /></button>
       </div>
       <div className="month-balance-chart-plot" role="slider" tabIndex={0}
         aria-label="Parcourir les jours du mois" aria-valuemin={0} aria-valuemax={points.length - 1}
@@ -101,20 +113,8 @@ export default function MonthBalanceChart({ points }: { points: DailyProjectionP
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <div className="month-balance-chart-day">
-        <button type="button" className="icon" aria-label="Jour précédent" disabled={index <= 0}
-          onClick={() => setSelected(Math.max(0, index - 1))}><ChevronLeft size={19} /></button>
-        <div className="month-balance-chart-day-label">
-          <strong>{weekday(active.date).replace(/^./, (c) => c.toUpperCase())} {Number(active.date.slice(8, 10))}</strong>
-          <span className={dayChange < 0 ? "negative-money" : dayChange > 0 ? "positive-money" : "muted"}>
-            {dayChange === 0 ? "Aucun mouvement" : "Mouvements du jour : " + money(dayChange)}
-          </span>
-        </div>
-        <button type="button" className="icon" aria-label="Jour suivant" disabled={index >= points.length - 1}
-          onClick={() => setSelected(Math.min(points.length - 1, index + 1))}><ChevronRight size={19} /></button>
-      </div>
-      <div className="month-balance-chart-items">
-        {active.items.length ? active.items.map((item, i) => (
+      <div className="month-balance-chart-items" aria-label={"Mouvements du " + dateLabel(active.date)}>
+        {dayItems.map((item, i) => (
           <div className="month-balance-chart-item" key={i}>
             <span className="month-balance-chart-item-main">
               <span>{item.title}</span>
@@ -122,7 +122,22 @@ export default function MonthBalanceChart({ points }: { points: DailyProjectionP
             </span>
             <strong className={item.amount < 0 ? "negative-money" : "positive-money"}>{money(item.amount)}</strong>
           </div>
-        )) : <p className="muted">Aucune opération ce jour-là.</p>}
+        ))}
+        {budgetShare.length > 0 && (
+          <div className="month-balance-chart-item">
+            <span className="month-balance-chart-item-main">
+              <span>Dépenses du quotidien</span>
+              <span className="muted">Estimation des budgets restants</span>
+            </span>
+            <strong className="negative-money">{money(budgetShareTotal)}</strong>
+          </div>
+        )}
+        {active.items.length === 0
+          ? <p className="muted">Aucun mouvement ce jour-là.</p>
+          : dayItems.length + (budgetShare.length ? 1 : 0) > 1 && <div className="month-balance-chart-item month-balance-chart-total">
+            <span>Total du jour</span>
+            <strong className={dayChange < 0 ? "negative-money" : "positive-money"}>{money(dayChange)}</strong>
+          </div>}
       </div>
     </div>
   );

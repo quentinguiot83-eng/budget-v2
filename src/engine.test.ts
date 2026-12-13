@@ -197,6 +197,8 @@ test("projection quotidienne : budget variable restant réparti à parts égales
     .filter((i) => i.title === "Courses")
     .reduce((sum, i) => sum - i.amount, 0);
   assert.equal(totalFoodDrop, totals.variableRemaining);
+  // Ces parts estimées sont marquées pour être regroupées à l'affichage.
+  assert.ok(points.flatMap((p) => p.items).filter((i) => i.title === "Courses").every((i) => i.kind === "budget"));
 });
 test("projection quotidienne : un mois passé est entièrement réel", () => {
   const s = fixture();
