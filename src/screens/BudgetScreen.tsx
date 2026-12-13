@@ -4,11 +4,13 @@ import { Wallet, ChevronRight, Plus, ArrowLeftRight } from "lucide-react";
 import type { WimmView } from "../app/buildView";
 import FixedExpensesScreen from "./FixedExpensesScreen";
 import CalendarScreen from "./CalendarScreen";
+import LoansPage from "../pages/LoansPage";
 
-// Les onglets suivent la route : « Dépenses fixes » et « Calendrier » ouverts
-// depuis l'accueil ou le menu arrivent directement sur le bon onglet.
-export type BudgetTab = "budget" | "fixed" | "calendar";
-const TABS: [BudgetTab, string][] = [["budget", "Variables"], ["fixed", "Fixes"], ["calendar", "Calendrier"]];
+// Les onglets suivent la route : « Dépenses fixes », « Crédits et prêts » et
+// « Calendrier » ouverts depuis l'accueil ou le menu arrivent directement sur
+// le bon onglet.
+export type BudgetTab = "budget" | "fixed" | "loans" | "calendar";
+const TABS: [BudgetTab, string][] = [["budget", "Variables"], ["fixed", "Fixes"], ["loans", "Crédits"], ["calendar", "Calendrier"]];
 
 const percent = (value: number, max: number) => max > 0 ? Math.min(100, Math.round(Math.max(0, value) / max * 100)) : 0;
 
@@ -23,6 +25,8 @@ export default function BudgetScreen({ view, tab = "budget" }: { view: WimmView;
         ))}
       </div>
       {tab === "fixed" && <FixedExpensesScreen view={view}/>}
+      {tab === "loans" && <LoansPage state={view.s} editRule={view.editRule}
+        deleteCreditPlan={view.deleteCreditPlan} newLoan={view.newLoan} repay={view.repay}/>}
       {tab === "calendar" && <CalendarScreen view={view}/>}
       {tab === "budget" && <VariableBudget view={view}/>}
     </div>
