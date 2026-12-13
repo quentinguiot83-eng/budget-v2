@@ -24,6 +24,7 @@ import {
   dateAt,
   dailyProjection,
   markIncomeSourceReceived,
+  dailyAllowance,
 } from "./engine";
 import {
   personalProjection,
@@ -1390,4 +1391,17 @@ test("disponible : une hypothèse des Projections ne réserve rien", () => {
   assert.equal(monthEndAvailable(s).projectReserve, 0);
   s.projects[0].plan = false;
   assert.equal(monthEndAvailable(s).projectReserve, 20000);
+});
+
+test("reste par jour : réparti sur les jours restants, aujourd'hui compris", () => {
+  // 13 décembre : 19 jours jusqu'au 31 inclus.
+  assert.equal(dailyAllowance(56000, "2026-12", "2026-12-13"), 2947);
+  // Dernier jour du mois : tout le reste.
+  assert.equal(dailyAllowance(56000, "2026-12", "2026-12-31"), 56000);
+  // Mois à venir : tout le mois (février 2027 = 28 jours).
+  assert.equal(dailyAllowance(28000, "2027-02", "2026-12-13"), 1000);
+  // Mois passé, reste nul ou dépassé : rien à afficher.
+  assert.equal(dailyAllowance(56000, "2026-11", "2026-12-13"), null);
+  assert.equal(dailyAllowance(0, "2026-12", "2026-12-13"), null);
+  assert.equal(dailyAllowance(-2400, "2026-12", "2026-12-13"), null);
 });

@@ -1,5 +1,11 @@
-import { monthLabel, dues, month, today } from "../engine";
+import { monthLabel, dues, month, today, type Due } from "../engine";
 import type { WimmView } from "../app/buildView";
+
+// Un point par échéance : payée, à vérifier (date passée sans paiement) ou à venir.
+type DueState = "paid" | "late" | "upcoming" | "cancelled";
+const STATE_LABEL: Record<DueState, string> = { paid: "payée", late: "à vérifier", upcoming: "à venir", cancelled: "annulée" };
+const dueState = (d: Due): DueState =>
+  d.paid ? "paid" : d.cancelled ? "cancelled" : d.date <= today() ? "late" : "upcoming";
 
 export default function CalendarScreen({ view }: { view: WimmView }) {
   const {
@@ -62,14 +68,19 @@ export default function CalendarScreen({ view }: { view: WimmView }) {
                 >
                   <strong>{i + 1}</strong>
                   {ds.length > 0 && (
-                    <small>
-                      {ds.length}
-                    </small>
+                    <span className="calendar-dots" aria-label={ds.length + " échéance" + (ds.length > 1 ? "s" : "") + " : " + ds.map(dueState).map(st => STATE_LABEL[st]).join(", ")}>
+                      {ds.slice(0, 3).map(d => <i key={d.key} className={"calendar-dot is-" + dueState(d)} />)}
+                    </span>
                   )}
                 </button>
               );
             },
           )}
+        </div>
+        <div className="calendar-legend" aria-hidden="true">
+          <span><i className="calendar-dot is-paid" />Payée</span>
+          <span><i className="calendar-dot is-late" />À vérifier</span>
+          <span><i className="calendar-dot is-upcoming" />À venir</span>
         </div>
       </section>
       <section className="ws-card">
