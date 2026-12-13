@@ -113,10 +113,6 @@ export default function MonthBalanceChart({ points }: { points: DailyProjectionP
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <p className="ws-muted month-balance-chart-note">
-        Plus bas le {dateLabel(lowest.date)} : <strong className={lowest.balance < 0 ? "ws-negative" : undefined}>{money(lowest.balance)}</strong>
-        <span> · trait plein : réel, pointillés : prévu</span>
-      </p>
       <div className="month-balance-chart-items" aria-label={"Mouvements du " + dateLabel(active.date)}>
         {dayItems.map((item, i) => (
           <div className="month-balance-chart-item" key={i}>

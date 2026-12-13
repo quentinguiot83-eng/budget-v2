@@ -1,9 +1,9 @@
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth } from "../engine";
 import FirstSteps from "../FirstSteps";
 import { personalBalance } from "../personal";
 import { Row, Progress } from "../ui";
-import { Info, ChevronRight, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
+import { Info, ChevronRight, ChevronDown, Coins, UserRound, CalendarDays, Bell, Wallet } from "lucide-react";
 import type { WimmView } from "../app/buildView";
 import { LazyMonthBalanceChart } from "../app/shared";
 
@@ -22,6 +22,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     totals, txDetails, txRows,
   } = view;
 
+  const [chartOpen, setChartOpen] = useState(false);
   const lowestPoint = monthBalancePoints.reduce(
     (min, p) => p.balance < min.balance ? p : min, monthBalancePoints[0],
   );
@@ -79,12 +80,22 @@ export default function HomeScreen({ view }: { view: WimmView }) {
       )}
 
       {homeMonthSections.showAccountBalances && !!current && !!lowestPoint && (
-        <section className="ws-card" aria-label="Évolution du solde sur le mois">
-          <h2 className="ws-card-title">Évolution du compte</h2>
-          <Suspense fallback={<div className="chart-loading"/>}>
+        <details className="ws-card ws-collapsible" aria-label="Évolution du solde sur le mois"
+          onToggle={e => setChartOpen(e.currentTarget.open)}>
+          <summary>
+            <div className="ws-head">
+              <span className="ws-head-title"><h2 className="ws-card-title">Évolution du compte</h2></span>
+              <ChevronDown size={20} className="ws-chevron ws-collapse-icon" aria-hidden="true"/>
+            </div>
+            <div className="month-balance-chart-lowest">
+              <span className="ws-muted">Point le plus bas · {dateLabel(lowestPoint.date)}</span>
+              <strong className={lowestPoint.balance < 0 ? "ws-negative" : undefined}>{money(lowestPoint.balance)}</strong>
+            </div>
+          </summary>
+          {chartOpen && <Suspense fallback={<div className="chart-loading"/>}>
             <LazyMonthBalanceChart points={monthBalancePoints}/>
-          </Suspense>
-        </section>
+          </Suspense>}
+        </details>
       )}
 
       {homeMonthSections.showMonthlyReview && <section className="card home-monthly-report" aria-label={"Bilan financier de "+monthLabel(selectedMonth)}>
