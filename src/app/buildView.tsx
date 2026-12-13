@@ -1,6 +1,6 @@
 // Valeurs dérivées affichées par le gabarit et les écrans, calculées une fois
 // le foyer chargé et le compte courant configuré.
-import { overdue, loanRemaining, dateAt, month, today, balance, shiftMonth } from "../engine";
+import { overdue, loanRemaining, dateAt, month, today, balance, shiftMonth, salaryReminderFor } from "../engine";
 import { getHomeMonthSections } from "../homeMonthSections";
 import { monthlyLedger } from "../monthlyLedger";
 import { Doc } from "./shared";
@@ -24,22 +24,10 @@ export function buildView(app: ReadyApp) {
   const salaryDay = Math.min(31, Math.max(1, s.salaryDay ?? 27));
   const salaryBudget = s.salaryBudget ?? "next";
   const salaryReminder = s.salaryReminder ?? true;
-  const salaryPlannedDate = dateAt(month(), salaryDay);
-
-  const salaryReceivedThisMonth =
-    (s.salaryReceivedMonths ?? []).includes(month()) ||
-    s.transactions.some(
-      (t) =>
-        t.type === "income" &&
-        t.incomeType === "Salaire" &&
-        month(t.date) === month() &&
-        t.date <= today(),
-    );
-
-  const salaryAlert =
-    salaryReminder &&
-    today() >= salaryPlannedDate &&
-    !salaryReceivedThisMonth;
+  // Rappel « Confirmer ton salaire » : un par revenu habituel non rattaché.
+  const salaryToConfirm = salaryReminder ? salaryReminderFor(s, month(), today()) : undefined;
+  const salaryAlert = !!salaryToConfirm;
+  const salaryPlannedDate = salaryToConfirm?.date ?? dateAt(month(), salaryDay);
   // Foyer uniquement : ne pas inclure les comptes privés ni les comptes archivés.
   // Patrimoine du foyer hors épargne dédiée aux voyages (sans comptes personnels/archivés).
   const activeHouseholdAccounts = s.accounts.filter(
@@ -102,7 +90,7 @@ export function buildView(app: ReadyApp) {
     historical, historicalCategories, historicalExpenses, historicalIncome, historicalSavings,
     historicalTripExpense, homeMonthSections, householdCashBalance, householdPatrimony,
     moveViewingMonth, previousRecordedMonth, recordedMonths, salaryAlert, salaryBudget,
-    salaryDay, salaryPlannedDate, salaryReminder, titles, travelBalance, wealth,
+    salaryDay, salaryPlannedDate, salaryReminder, salaryToConfirm, titles, travelBalance, wealth,
   };
 }
 
