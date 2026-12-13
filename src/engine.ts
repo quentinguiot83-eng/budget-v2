@@ -1846,23 +1846,38 @@ export function allocation(
 
 }
 
+/** Estimation des revenus habituels mensuels pas encore arrivés pour le mois
+ * budgétaire `m`, quand une partie des salaires de ce mois est déjà saisie.
+ * Un salaire saisi sans rattachement à un revenu habituel ne dit pas lequel
+ * est arrivé : on garde alors l'ancien calcul (salaires réels seulement). */
+export function pendingSalaryEstimate(s: State, m: string) {
+  const sources = (s.incomeSources ?? []).filter((src) => src.frequency === "monthly" && src.amount > 0);
+  if (!sources.length) return 0;
+  const salaries = s.transactions.filter((t) => isSalaryIncome(t) && t.date <= today() &&
+    incomeBudgetMonth(t) === m && s.accounts.find((a) => a.id === t.account)?.group !== "personal");
+  if (!salaries.length || salaries.some((t) => !sources.some((src) => src.id === t.incomeSource))) return 0;
+  return sources
+    .filter((src) => !salaries.some((t) => t.incomeSource === src.id))
+    .reduce((sum, src) => sum + src.amount, 0);
+}
+
+/** Base de l'épargne du mois, partagée par l'objectif, son explication (i)
+ * et le contrôle des virements. Aucun salaire arrivé (mois futur compris) :
+ * revenus estimés. Sinon : salaires réels arrivés, plus l'estimation des
+ * revenus habituels encore attendus. */
+export function savingsBasis(s: State, m: string) {
+  const st = stats(s, m);
+  const charges = st.fixed + st.variable;
+  if (st.salaryIncome <= 0)
+    return { estimated: true, received: 0, pending: 0, income: st.plannedIncome, charges, capacity: st.capacity };
+  const pending = pendingSalaryEstimate(s, m);
+  const income = st.salaryIncome + pending;
+  return { estimated: false, received: st.salaryIncome, pending, income, charges, capacity: income - charges };
+}
+
 export function monthlyPlan(s: State, m: string) {
 
-  const { capacity, actualCapacity, salaryIncome } = stats(s, m);
-
-  const hasRealIncome = salaryIncome > 0;
-
-  // Pour un mois où un salaire a déjà été saisi,
-
-  // le plan d'épargne se base sur les salaires réels uniquement.
-
-  // Sinon, il utilise l'estimation mensuelle.
-
-  const planCapacity = hasRealIncome
-
-    ? actualCapacity
-
-    : capacity;
+  const planCapacity = savingsBasis(s, m).capacity;
 
   const bs = Object.fromEntries(
 
