@@ -1,5 +1,5 @@
 import { personalBudgetEnvelope, month, dateLabel, money, today, monthLabel, shiftMonth, personalTransferBudgetAmount } from "../engine";
-import { personalBalance, personalCashBalance, personalMonthEndAvailable, personalProjection, personalDues } from "../personal";
+import { personalBalance, personalCashBalance, personalMonthEndAvailable, personalMonthFlows, personalProjection, personalDues } from "../personal";
 import PersonalPageStyles from "../PersonalPageStyles";
 import { SortableList } from "../SortableList";
 import SwipeActions from "../SwipeActions";
@@ -254,6 +254,7 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
         const personalEndOfMonth = personalMonthEndAvailable(
           ps, s, personalOwnerId, selectedMonth,
         ).available;
+        const personalFlows = personalMonthFlows(ps, s, personalOwnerId, selectedMonth);
         const activeAdvances = s.transactions.filter(t =>
           t.type === "personal_transfer" &&
           t.personalOwner === personalOwnerId &&
@@ -303,14 +304,27 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
   </div>
   <span className={`ws-key${privateBalance < 0 ? " ws-negative" : ""}`}>{money(privateBalance)}</span>
   <span className="ws-muted">{privateCash > 0 ? money(privateBank) + " en banque · " + money(privateCash) + " en espèces" : "Solde actuel · " + dateLabel(today())}</span>
-  {selectedMonth===month()&&<div className={`ws-highlight${personalEndOfMonth < 0 ? " is-negative" : ""}`}>
-    <span className="ws-head-title">Disponible fin de mois
-      <BlockInfo title="Calcul du disponible estimé">
-        <p>Solde actuel + virements prévus − budgets restants, dépenses futures et échéances à payer.</p>
-      </BlockInfo>
-    </span>
-    <span className={`ws-figure${personalEndOfMonth < 0 ? " ws-negative" : " ws-positive"}`}>{money(personalEndOfMonth)}</span>
-  </div>}
+  {/* Même lecture que l'accueil du foyer : revenus, dépenses, puis balance prévisionnelle. */}
+  <div className="ws-hero-figures">
+    <button type="button" onClick={() => { setPersonalTransactionType("all"); setPersonalTab("transactions"); }}
+      aria-label={"Revenus du mois : " + money(personalFlows.income) + ". Voir les opérations"}>
+      <span className="ws-muted">Revenus</span>
+      <span className="ws-hero-figure ws-positive">{money(personalFlows.income)}</span>
+    </button>
+    <button type="button" onClick={() => { setPersonalTransactionType("expense"); setPersonalTab("transactions"); }}
+      aria-label={"Dépenses du mois : " + money(personalFlows.spending) + ". Voir les dépenses"}>
+      <span className="ws-muted">Dépenses</span>
+      <span className="ws-hero-figure">{money(personalFlows.spending)}</span>
+    </button>
+    {selectedMonth===month()&&<div className={personalEndOfMonth < 0 ? "is-negative" : personalEndOfMonth > 0 ? "is-positive" : undefined}>
+      <span className="ws-head-title"><span className="ws-muted">Balance prévisionnelle</span>
+        <BlockInfo title="Balance prévisionnelle">
+          <p>Ce qu'il restera sur ton compte perso à la fin du mois : solde actuel + virements prévus − budgets restants, dépenses futures et échéances à payer.</p>
+        </BlockInfo>
+      </span>
+      <span className={`ws-hero-figure${personalEndOfMonth > 0 ? " ws-positive" : personalEndOfMonth < 0 ? " ws-negative" : ""}`}>{money(personalEndOfMonth)}</span>
+    </div>}
+  </div>
 </section>
 
 <section className="ws-card ws-list" aria-label="Budget lié au foyer">

@@ -122,3 +122,12 @@ test("micro: expenses and tax still count, unpaid/future Urssaf rows do not sett
   assert.equal(settled.cashBalance,81000);
   assert.equal(settled.availableForPay,79000);
 });
+test("dépenses du mois : seules les dépenses réglées du mois, sans cotisations ni impôts",()=>{
+  const value=calculateProReserve([
+    row("a","income",100000),row("e1","expense",4000),row("e2","expense",2500,"2026-10-20"),
+    row("old","expense",9000,"2026-09-30"),row("later","expense",7000,"2026-10-28"),
+    row("social","contribution_payment",12000),row("tax","tax_payment",1000),
+  ],0,profile,"2026-10","2026-10-22");
+  assert.equal(value.grossReceived,100000);
+  assert.equal(value.monthExpenses,6500);
+});

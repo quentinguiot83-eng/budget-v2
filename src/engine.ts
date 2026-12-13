@@ -1355,6 +1355,29 @@ export function incomeSourceReceived(s: State, src: IncomeSource, m: string) {
     t.type === "income" && t.incomeSource === src.id && month(t.date) === m);
 }
 
+/** Rappel « Confirmer ton salaire » pour le mois `m` au jour `on`.
+ * Avec des revenus habituels : le premier revenu mensuel dont la date est
+ * passée et qui n'est rattaché à aucune opération (deux salaires = deux
+ * rappels successifs). Sans revenus habituels : le jour de salaire réglé.
+ * Une confirmation manuelle du mois, ou un salaire saisi sans rattachement
+ * (ancienne façon de faire), éteint le rappel comme avant. */
+export function salaryReminderFor(s: State, m: string, on: string) {
+  const sources = s.incomeSources ?? [];
+  const unlinkedSalary = s.transactions.some((t) =>
+    t.type === "income" && t.incomeType === "Salaire" && month(t.date) === m && t.date <= on &&
+    (!sources.length || !t.incomeSource));
+  if ((s.salaryReceivedMonths ?? []).includes(m) || unlinkedSalary) return undefined;
+  if (!sources.length) {
+    const date = dateAt(m, Math.min(31, Math.max(1, s.salaryDay ?? 27)));
+    return on >= date ? { date, source: undefined } : undefined;
+  }
+  const source = sources
+    .filter((src) => src.frequency === "monthly" && src.amount > 0 && dateAt(m, src.day) <= on &&
+      !incomeSourceReceived(s, src, m))
+    .sort((a, b) => a.day - b.day)[0];
+  return source ? { date: dateAt(m, source.day), source } : undefined;
+}
+
 // Tolérances de reconnaissance à la saisie : montant à ±10 % (au moins 1 €),
 // date à 10 jours au plus de celle prévue.
 // Import de relevé (« strict », sans confirmation ligne à ligne) : 5 jours,

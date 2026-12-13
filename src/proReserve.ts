@@ -15,6 +15,8 @@ export type ProReserveProfile = {
 export type ReserveEstimate = {
   month: string;
   grossReceived: number;
+  /** Dépenses professionnelles réglées du mois (hors cotisations, impôts et salaire). */
+  monthExpenses: number;
   taxableReceived: number;
   monthContributions: number;
   monthTax: number;
@@ -88,6 +90,7 @@ export function calculateProReserve(
   return {
     month,
     grossReceived:monthTx.filter(t=>t.kind==="income").reduce((n,t)=>n+t.amount,0),
+    monthExpenses:monthTx.filter(t=>t.kind==="expense").reduce((n,t)=>n+t.amount,0),
     taxableReceived:monthTx.filter(t=>t.kind==="income").reduce((n,t)=>n+base(t),0),
     monthContributions:monthTx.filter(t=>t.kind==="income").reduce((n,t)=>n+Math.round(base(t)*rateContrib/100),0),
     monthTax:monthTx.filter(t=>t.kind==="income").reduce((n,t)=>n+Math.round(base(t)*rateTax/100),0),

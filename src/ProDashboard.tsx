@@ -40,9 +40,20 @@ export default function ProDashboard({
       <span className="ws-muted">Compte professionnel · {formatProMonth(month)}</span>
       <span className="ws-key">{reserve.cashBalance===null?"—":proFullEuro(reserve.cashBalance)}</span>
       <span className="ws-muted">Solde actuel</span>
-      <div className={`ws-highlight${available!==null&&available<0?" is-negative":""}`}>
-        <span>Disponible estimé</span>
-        <span className={`ws-figure${available!==null&&available<0?" ws-negative":" ws-positive"}`}>{available===null?"—":proFullEuro(available)}</span>
+      {/* Même lecture que l'accueil du foyer : entrées, dépenses, puis disponible. */}
+      <div className="ws-hero-figures">
+        <button type="button" onClick={onTreasury} aria-label={"Encaissé ce mois : "+proFullEuro(reserve.grossReceived)+". Voir les finances"}>
+          <span className="ws-muted">Encaissé</span>
+          <span className="ws-hero-figure ws-positive">{proFullEuro(reserve.grossReceived)}</span>
+        </button>
+        <button type="button" onClick={onTreasury} aria-label={"Dépenses du mois : "+proFullEuro(reserve.monthExpenses)+". Voir les finances"}>
+          <span className="ws-muted">Dépenses</span>
+          <span className="ws-hero-figure">{proFullEuro(reserve.monthExpenses)}</span>
+        </button>
+        <div className={available===null?undefined:available<0?"is-negative":available>0?"is-positive":undefined}>
+          <span className="ws-muted">Disponible estimé</span>
+          <span className={`ws-hero-figure${available!==null&&available<0?" ws-negative":available?" ws-positive":""}`}>{available===null?"—":proFullEuro(available)}</span>
+        </div>
       </div>
       <button type="button" className="ws-row pro-ws-reserve" onClick={onTreasury}>
         <span className="ws-row-main"><span className="ws-row-title">À mettre de côté</span>

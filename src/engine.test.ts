@@ -28,6 +28,7 @@ import {
   matchIncomeSource,
   matchDue,
   dailyAllowance,
+  salaryReminderFor,
 } from "./engine";
 import {
   personalProjection,
@@ -1479,4 +1480,50 @@ test("reste par jour : réparti sur les jours restants, aujourd'hui compris", ()
   assert.equal(dailyAllowance(56000, "2026-11", "2026-12-13"), null);
   assert.equal(dailyAllowance(0, "2026-12", "2026-12-13"), null);
   assert.equal(dailyAllowance(-2400, "2026-12", "2026-12-13"), null);
+});
+
+test("rappel de salaire : un rappel par revenu habituel non rattaché, à partir de sa date", () => {
+  const s = fixture();
+  const m = "2026-12";
+  s.incomeSources = [
+    { id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] },
+    { id: "m", name: "Salaire Manue", amount: 248000, day: 25, frequency: "monthly", receivedMonths: [] },
+    { id: "p", name: "Prime annuelle", amount: 150000, day: 1, frequency: "annual", receivedMonths: [] },
+  ];
+  s.transactions = [];
+  // Avant la date : rien.
+  assert.equal(salaryReminderFor(s, m, "2026-12-24"), undefined);
+  // Le 25 : Manue ; le revenu annuel n'est pas concerné.
+  assert.equal(salaryReminderFor(s, m, "2026-12-25")?.source?.id, "m");
+  assert.equal(salaryReminderFor(s, m, "2026-12-28")?.date, "2026-12-25");
+  // Manue rattaché : c'est au tour de Quentin.
+  s.transactions.push({ id: "a", type: "income", amount: 248000, date: "2026-12-25",
+    description: "Salaire", account: "current", incomeType: "Salaire", incomeSource: "m" });
+  assert.equal(salaryReminderFor(s, m, "2026-12-28")?.source?.id, "q");
+  // Les deux rattachés : plus de rappel.
+  s.transactions.push({ id: "b", type: "income", amount: 154000, date: "2026-12-27",
+    description: "Salaire", account: "current", incomeType: "Salaire", incomeSource: "q" });
+  assert.equal(salaryReminderFor(s, m, "2026-12-28"), undefined);
+});
+
+test("rappel de salaire : anciens usages conservés", () => {
+  const s = fixture();
+  const m = "2026-12";
+  s.transactions = [];
+  // Sans revenus habituels : jour de salaire réglé, éteint par un salaire saisi.
+  s.incomeSources = [];
+  s.salaryDay = 27;
+  assert.equal(salaryReminderFor(s, m, "2026-12-26"), undefined);
+  assert.equal(salaryReminderFor(s, m, "2026-12-27")?.date, "2026-12-27");
+  s.transactions.push({ id: "a", type: "income", amount: 150000, date: "2026-12-27",
+    description: "Salaire", account: "current", incomeType: "Salaire" });
+  assert.equal(salaryReminderFor(s, m, "2026-12-28"), undefined);
+  // Avec revenus habituels : un salaire saisi sans rattachement ou une
+  // confirmation manuelle du mois éteignent aussi le rappel.
+  s.incomeSources = [{ id: "q", name: "Salaire Quentin", amount: 154000, day: 27, frequency: "monthly", receivedMonths: [] }];
+  assert.equal(salaryReminderFor(s, m, "2026-12-28"), undefined);
+  s.transactions = [];
+  assert.equal(salaryReminderFor(s, m, "2026-12-28")?.source?.id, "q");
+  s.salaryReceivedMonths = [m];
+  assert.equal(salaryReminderFor(s, m, "2026-12-28"), undefined);
 });
