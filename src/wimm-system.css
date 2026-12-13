@@ -604,6 +604,9 @@
 .app .ws-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--ws-positive); }
 .app .ws-dot.is-paid { background: color-mix(in srgb, var(--ws-positive) 45%, #ffffff); }
 
+/* Sélecteur d'espace (Foyer, Perso, Pro) en tête de l'accueil de chaque espace. */
+.app .space-switcher { width: 100%; max-width: 480px; margin: 0 0 12px; }
+
 /* Saisie : salaire ou échéance reconnus, à rattacher en un geste. */
 .app .entry-match {
   display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin: 4px 0 12px;
