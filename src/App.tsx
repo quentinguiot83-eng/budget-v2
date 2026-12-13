@@ -368,9 +368,6 @@ export default function App() {
               <Bell size={21} />
               {alerts.length > 0 && <i>{alerts.length}</i>}
             </button>
-            {proEnabled && <button type="button" className="wimm-pro-shortcut" data-tour-route="pro"
-              aria-label="Accéder à l’espace professionnel" aria-current={route==="pro"?"page":undefined}
-              onClick={()=>navigate("pro")}>PRO</button>}
             <button type="button" className="icon desktop-settings-trigger" data-tour-route="settings" aria-label="Réglages"
               onClick={()=>navigate("settings")}><Settings size={21}/></button>
             <button type="button" className="icon mobile-profile-trigger" data-tour-route="settings"
@@ -409,7 +406,7 @@ export default function App() {
           <div className="ws-segmented space-switcher" role="tablist" aria-label="Espace affiché">
             <button type="button" role="tab" aria-selected={route === "home"} onClick={() => route !== "home" && navigate("home")}>Foyer</button>
             {hasPersonalSpace && <button type="button" role="tab" aria-selected={route === "personal"} onClick={() => route !== "personal" && navigate("personal")}>Perso</button>}
-            {proEnabled && <button type="button" role="tab" aria-selected={route === "pro"} onClick={() => route !== "pro" && navigate("pro")}>Pro</button>}
+            {proEnabled && <button type="button" role="tab" data-tour-route="pro" aria-selected={route === "pro"} onClick={() => route !== "pro" && navigate("pro")}>Pro</button>}
           </div>
         )}
         <div className={route==="pro"?"page-heading pro-v3-hidden-heading":"page-heading"}>

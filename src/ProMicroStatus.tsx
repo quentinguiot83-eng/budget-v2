@@ -1,4 +1,4 @@
-import {CalendarDays, CheckCircle2, CircleHelp} from "lucide-react";
+import {CheckCircle2, CircleHelp} from "lucide-react";
 import {microSummary, type MicroSettings, type MicroLedgerEntry, type MicroProfile, type MicroFrequency, type MicroTaxMode} from "./proMicro";
 import {proFullEuro} from "./proFinance";
 import "./pro-micro-v4.css";
@@ -20,24 +20,23 @@ export default function ProMicroStatus({
   return <section className="pro-v4-micro" aria-label="Déclaration et réserves micro-entreprise">
     <div className="pro-v4-micro-head">
       <div><h2>Ma prochaine déclaration Urssaf</h2>
-        <p>{s.period.label} · Échéance indicative : <strong>{dateLabel}</strong></p></div>
+        <p>{s.period.label} · avant le <strong>{dateLabel}</strong></p></div>
     </div>
     <div className="pro-v4-micro-columns">
-      <div><span>CA réellement encaissé HT</span><strong>{proFullEuro(s.turnover)}</strong><small>Factures non réglées exclues</small></div>
-      <div><span>Cotisations encore à réserver</span><strong>{proFullEuro(s.dueContribution)}</strong>
-        <small>{s.contributionRate.toLocaleString("fr-FR")}% · {proFullEuro(s.paidContribution)} enregistré payé</small></div>
-      <div><span>Impôt sur le revenu</span><strong>{settings.taxMode==="none"?"Non provisionné":proFullEuro(s.dueTax)}</strong>
-        <small>{settings.taxMode==="none"?"Hors versement libératoire : à estimer séparément":s.taxRate.toLocaleString("fr-FR")+"% · "+proFullEuro(s.paidTax)+" payé"}</small></div>
+      <div><span>CA encaissé HT</span><strong>{proFullEuro(s.turnover)}</strong><small>Factures payées</small></div>
+      <div><span>Cotisations</span><strong>{proFullEuro(s.dueContribution)}</strong>
+        <small>{s.contributionRate.toLocaleString("fr-FR")}% · {proFullEuro(s.paidContribution)} payé</small></div>
+      <div><span>Impôt</span><strong>{settings.taxMode==="none"?"Non suivi":proFullEuro(s.dueTax)}</strong>
+        <small>{settings.taxMode==="none"?"Non déduit du disponible":s.taxRate.toLocaleString("fr-FR")+"% · "+proFullEuro(s.paidTax)+" payé"}</small></div>
     </div>
     <div className="pro-v4-micro-actions">
       {s.contributionSettled
-        ?<span className="pro-v4-micro-settled"><CheckCircle2 size={16}/> Cotisations réglées — réserve à 0 €. Pour corriger le montant payé, utilise « Modifier » dans les paiements enregistrés ci-dessous.</span>
+        ?<span className="pro-v4-micro-settled"><CheckCircle2 size={16}/> Cotisations réglées pour cette période.</span>
         :<button type="button" onClick={onContributionPayment}><CheckCircle2 size={16}/> Paiement Urssaf effectué</button>}
       {settings.taxMode!=="none"&&<button type="button" onClick={onTaxPayment}><CheckCircle2 size={16}/> Impôt payé</button>}
     </div>
     {(s.ratesNeedReview||s.taxRateNeedsReview)&&
       <p className="pro-v4-micro-warning"><CircleHelp size={15}/> Vérifie les taux de ton activité, notamment en cas d’ACRE, de profession Cipav ou d’activités mixtes. Les taux suggérés ne valent pas déclaration.</p>}
-    <p className="pro-v4-micro-note"><CalendarDays size={14}/> Ce calendrier est indicatif (première déclaration ou exceptions possibles). La réserve est virtuelle, sans prélèvement automatique et sans transmission à l’Urssaf.</p>
   </section>;
 }
 
