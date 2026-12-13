@@ -85,6 +85,8 @@ const cents=(v:string)=>Math.round((Number(v.replace(",","."))||0)*100);
 const euros=(v:number)=>(v/100).toFixed(2);
 const today=()=>new Date().toISOString().slice(0,10);
 const payLabel:Record<string,string>={card:"CB",check:"Chèque",cash:"Espèces",transfer:"Virement",other:"Autre"};
+// Libellé lisible d'une opération sans catégorie (au lieu de « income »).
+const kindLabel:Record<string,string>={income:"Encaissement",expense:"Dépense",contribution_payment:"Cotisations Urssaf",tax_payment:"Impôt"};
 function readMicroPreferences(businessId:string,existingTaxRate:number):MicroSettings {
   const fallback:MicroSettings={frequency:"monthly",taxMode:existingTaxRate>0?"estimate":"none"};
   if(!businessId)return fallback;
@@ -331,10 +333,11 @@ export default function ProWorkspace({
   const transferTargets=native?householdCurrentAccounts:personalAccounts;
 
 
-  // Les finances sont sous l'Accueil : on y revient et on fait défiler jusqu'à elles.
+  // Les finances (Urssaf, opérations, charges fixes) ont leur propre onglet :
+  // l'Accueil reste un résumé.
   const showFinances=()=>{
-    setSection("dashboard");
-    setTimeout(()=>document.getElementById("pro-finances")?.scrollIntoView({behavior:"smooth",block:"start"}),0);
+    setSection("treasury");
+    setTimeout(()=>window.scrollTo({top:0}),0);
   };
   const nav=(mobile=false)=>enabled?<button type="button" className={open?"active":""} onClick={()=>void enter()}><Briefcase size={mobile?20:24}/><span>Professionnel</span></button>:null;
 
@@ -363,6 +366,7 @@ export default function ProWorkspace({
         <nav className="prosuite-nav prosuite-v3-nav pro-v4-nav" aria-label="Navigation professionnelle">
           <span className="pro-v4-menu-caption">MON ENTREPRISE</span>
           <ProNav active={section==="dashboard"} icon={<LayoutDashboard/>} label="Accueil" onClick={()=>setSection("dashboard")}/>
+          <ProNav active={section==="treasury"} icon={<Wallet/>} label="Finances" onClick={()=>setSection("treasury")}/>
           <ProNav active={section==="billing"} icon={<ReceiptText/>} label="Facturation" onClick={()=>setSection("billing")}/>
           <span className="pro-v4-menu-caption">MON ACTIVITÉ</span>
           <ProNav active={section==="clients"} icon={<Users/>} label="Clients" onClick={()=>setSection("clients")}/>
@@ -372,7 +376,7 @@ export default function ProWorkspace({
         </nav>
         <main className="prosuite-main">
           {error&&<div className="prosuite-error">{error}</div>}{notice&&<div className="prosuite-notice">{notice}</div>}
-          {["dashboard","analysis","agenda"].includes(section)&&!(section==="dashboard"&&showSetup)&&
+          {["dashboard","treasury","analysis","agenda"].includes(section)&&!(section==="dashboard"&&showSetup)&&
             <ProMonthNavigator month={selectedProMonth} onChange={setSelectedProMonth} allowFuture={section==="agenda"}
                recordedMonths={[...(suite?.transactions.map(t=>t.date.slice(0,7))??[]),currentProMonth()]}/>}
           
@@ -433,7 +437,7 @@ export default function ProWorkspace({
             {section==="billing"&&<ProBillingV2 suite={suite} initialAction={billingQuickCreate} onSuite={next=>setSuite(next as Suite)} setError={setError} setNotice={setNotice}/>} 
             {section==="clients"&&<CatalogPage products={suite.products} add={()=>setModal({type:"product"})} edit={p=>setModal({type:"product",product:p})} remove={p=>void removeProduct(p)}/>} 
             {section==="agenda"&&<AgendaPage month={selectedProMonth} connect={suite.activeBusinessId?()=>setModal({type:"calendar",businessId:suite.activeBusinessId!}):undefined} events={suite.events} clients={suite.clients} add={date=>setModal({type:"event",initialDate:date})} edit={e=>setModal({type:"event",event:e})} remove={e=>void removeEvent(e)}/>}
-            {section==="dashboard"&&!showSetup&&reserves&&<TreasuryPage
+            {section==="treasury"&&reserves&&<TreasuryPage
               month={selectedProMonth} suite={suite} reserves={reserves}
               micro={micro} microSettings={microSettings}
               contributionPay={()=>setModal({type:"payment",paymentType:"contribution"})}
@@ -442,7 +446,7 @@ export default function ProWorkspace({
               removeTx={id=>void removeTx(id)}
               editPayment={t=>setModal({type:"payment",paymentType:t.kind==="contribution_payment"?"contribution":"tax",payment:t})}
             />}
-            {section==="dashboard"&&!showSetup&&<ProRecurringExpenses businessId={suite.activeBusinessId??""} month={selectedProMonth} onPaid={()=>void load()}/>}
+            {section==="treasury"&&<ProRecurringExpenses businessId={suite.activeBusinessId??""} month={selectedProMonth} onPaid={()=>void load()}/>}
           </>}
         </main>
       </div>
@@ -569,8 +573,6 @@ function TreasuryPage({
     .slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
   const rows=allRows?monthRows:monthRows.slice(0,10);
   const isMicro=!!micro;
-  const taxProvisioned=!isMicro||microSettings.taxMode!=="none";
-  const hasReserved=reserves.totalToKeep>0;
   const periodFrom=micro?.period.key??month;
   const periodTo=micro?.period.end??month;
   const adjustablePayments=proPaymentsForPeriod(suite.transactions,periodFrom,periodTo);
@@ -584,7 +586,7 @@ function TreasuryPage({
       onTaxPayment={taxPay}
     />:<section className="pro-v4-finances-fiscal" aria-label="Cotisations et impôts">
       <div className="pro-v4-finances-section-title">
-        <div><h2>Charges et fiscalité</h2><p>Prévisions et paiements associés au mois sélectionné.</p></div>
+        <div><h2>Charges et fiscalité</h2></div>
       </div>
       <div className="pro-v4-finances-charge-lines">
         <div><span>Cotisations restantes estimées</span><strong>{euro(reserves.contributionsOwed)}</strong>
@@ -595,8 +597,7 @@ function TreasuryPage({
     </section>}
 
     {adjustablePayments.length>0&&<section className="pro-v4-finances-payments">
-      <div className="pro-v4-finances-section-title"><div><h2>Paiements sociaux et fiscaux enregistrés</h2>
-        <p>Corrige le montant, la date ou la période d’un paiement existant sans le comptabiliser deux fois.</p></div></div>
+      <div className="pro-v4-finances-section-title"><div><h2>Paiements Urssaf et impôt</h2></div></div>
       <div className="pro-v4-payment-list">
         {adjustablePayments.map(t=><div className="pro-v4-payment-item" key={t.id}>
           <span><strong>{t.kind==="contribution_payment"?"Cotisations Urssaf":"Impôt"}</strong>
@@ -611,8 +612,6 @@ function TreasuryPage({
     {!reserves.ratesConfigured&&<button className="pro-v4-config-warning" type="button" onClick={profile}>
       <Settings2 size={17}/> Vérifier les taux des cotisations et des impôts <ChevronRight size={16}/>
     </button>}
-    {!taxProvisioned&&<p className="pro-v4-finances-info"><CircleHelp size={15}/> L’impôt sur le revenu n’est pas provisionné : le disponible estimé ne le déduit pas.</p>}
-    {!hasReserved&&<p className="pro-v4-finances-info"><CircleHelp size={15}/> Aucune somme réservée pour le moment. Les provisions se calculent à partir des encaissements.</p>}
 
     <section className="pro-v4-finances-transactions">
       <div className="pro-v4-finances-section-title">
@@ -623,7 +622,7 @@ function TreasuryPage({
           <thead><tr><th>Date</th><th>Opération</th><th>Règlement</th><th>Montant</th><th></th></tr></thead>
           <tbody>{rows.map(t=><tr key={t.id}>
             <td>{new Date(t.date+"T12:00:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"})}</td>
-            <td>{t.label}<small className="prosuite-block">{t.category||t.kind}</small></td>
+            <td>{t.label}<small className="prosuite-block">{t.category||kindLabel[t.kind]||t.kind}</small></td>
             <td>{t.paymentMethod?payLabel[t.paymentMethod]:"—"}</td>
             <td className={t.kind==="income"?"positive":""}>{t.kind==="income"?"+":"−"}{euro(t.amount)}</td>
             <td><button type="button" className="prosuite-trash" title={"Supprimer "+t.label} aria-label={"Supprimer "+t.label} onClick={()=>removeTx(t.id)}><Trash2 size={15}/></button></td>
@@ -634,7 +633,7 @@ function TreasuryPage({
         {allRows?"Réduire la liste":"Voir les "+monthRows.length+" opérations"}
       </button>}
     </section>
-    <p className="pro-v4-finances-disclaimer">Les réserves sont virtuelles : Wimm n’effectue ni virement ni déclaration Urssaf. Les prélèvements personnels d’un micro-entrepreneur ne constituent pas des salaires.</p>
+    <p className="pro-v4-finances-disclaimer">Montants indicatifs : Wimm ne fait ni virement ni déclaration à l’Urssaf.</p>
   </div>;
 }
 

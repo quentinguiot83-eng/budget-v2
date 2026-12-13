@@ -57,7 +57,7 @@ export default function ProDashboard({
       </div>
       <button type="button" className="ws-row pro-ws-reserve" onClick={onTreasury}>
         <span className="ws-row-main"><span className="ws-row-title">À mettre de côté</span>
-          <span className="ws-row-sub">Cotisations et impôts estimés, sans prélèvement automatique</span></span>
+          <span className="ws-row-sub">Cotisations et impôt estimés</span></span>
         <span className="ws-amount">{proFullEuro(reserve.totalToKeep)}</span>
         <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
       </button>
@@ -75,7 +75,7 @@ export default function ProDashboard({
       {declaration&&<button type="button" className="ws-row" onClick={onTreasury}>
         <span className="ws-icon-tile" aria-hidden="true"><CalendarDays size={18}/></span>
         <span className="ws-row-main"><span className="ws-row-title">Déclaration Urssaf</span>
-          <span className="ws-row-sub">{declaration.label} · échéance indicative le {dueDate}</span></span>
+          <span className="ws-row-sub">{declaration.label} · avant le {dueDate}</span></span>
         <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
       </button>}
       {alerts.length>0&&<button type="button" className="ws-row" onClick={onBilling}>
