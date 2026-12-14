@@ -249,3 +249,17 @@ export function restoreBankRows(s: { bankIgnored?: BankIgnoredRow[] }, keys: str
   s.bankIgnored = (s.bankIgnored || []).filter(i => !drop.has(i.key));
   return before - s.bankIgnored.length;
 }
+
+/** Types de revenu proposés au rapprochement (mêmes valeurs que la saisie manuelle). */
+export const BANK_INCOME_TYPES: readonly (readonly [string, string])[] = [
+  ["Salaire","Salaire"],["Prime","Prime"],["Remboursement","Remboursement de dépense"],["Vente","Vente"],["Autre","Autre"],
+];
+
+/**
+ * Type d'un revenu importé : le choix explicite de l'utilisateur prime ; sans choix,
+ * « Salaire » s'il correspond nettement à un revenu attendu, sinon « Autre ».
+ */
+export function bankIncomeType(chosen: string | undefined, matchesExpectedIncome: boolean): string {
+  if (chosen && BANK_INCOME_TYPES.some(([v])=>v===chosen)) return chosen;
+  return matchesExpectedIncome ? "Salaire" : "Autre";
+}

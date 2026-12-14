@@ -1,6 +1,6 @@
 // Opérations : saisie, favoris, import bancaire, échéances, salaire, crédits et détail des transactions.
 // Extrait de useWimmApp.tsx : fonctions recréées à chaque rendu, comme avant.
-import { type BankLink, type BankRow, type ReconciledRow, applyBankLinks, ignoreBankRows, restoreBankRows, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
+import { type BankLink, type BankRow, type ReconciledRow, applyBankLinks, bankIncomeType, ignoreBankRows, restoreBankRows, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
 import type { BankDraft } from "../../BankReconciliation";
 import { revisePaymentPlan, removeCreditPlan } from "../../creditSchedules";
 import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, dues, matchDue, matchIncomeSource } from "../../engine";
@@ -71,10 +71,13 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
         // à un revenu habituel attendu ; une dépense au montant exact d'une échéance
         // à payer la règle. Les virements internes restent à exclure à la main.
         const due=draft.type==="expense"?matchDue(d,draft.amount,draft.date,accountId,{strict:true}):undefined;
-        const source=draft.type==="income"?matchIncomeSource(d,draft.amount,draft.date,{strict:true}):undefined;
+        const expected=draft.type==="income"?matchIncomeSource(d,draft.amount,draft.date,{strict:true}):undefined;
+        const incomeType=draft.type==="income"?bankIncomeType(draft.incomeType,!!expected):undefined;
+        // Un type choisi autre que « Salaire » ne rattache pas la ligne au revenu attendu.
+        const source=incomeType==="Salaire"?expected:undefined;
         if(due||source)linked++;
         d.transactions.push({...draft,id:uid(),
-          incomeType:draft.type==="income"?(source?"Salaire":"Autre"):undefined,
+          incomeType,
           ...(source?{incomeSource:source.id}:{}),
           ...(due?{dueKey:due.key,fixed:true,loanId:due.rule.loanId}:{})});
       }

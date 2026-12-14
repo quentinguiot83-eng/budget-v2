@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBankCsv, guessBankMapping, convertBankRows, reconcileBankRows, findBankDuplicateCandidates, readBankAmount, applyBankLinks, ignoreBankRows, ignoredBankKeys, restoreBankRows, type BankRow } from "./bankImport";
+import { parseBankCsv, guessBankMapping, convertBankRows, reconcileBankRows, findBankDuplicateCandidates, readBankAmount, applyBankLinks, ignoreBankRows, ignoredBankKeys, restoreBankRows, bankIncomeType, BANK_INCOME_TYPES, type BankRow } from "./bankImport";
 import { emptyState, today, validate, type Tx } from "./engine";
 const csv = "Date;Libellé;Montant\n12/10/2026;\"CARREFOUR;MARSEILLE\";-42,80\n11/10/2026;Virement reçu;+75,00";
 test("CSV with quoted semicolons, French decimals and header suggestions",()=>{
@@ -159,4 +159,13 @@ test("ligne ignorée : plus proposée, réversible, sans toucher aux opérations
   assert.deepEqual(reconcileBankRows(rows, s.transactions, "acc", ignoredBankKeys(s, "acc")).map(r => r.status), ["new", "new"]);
   s.bankIgnored = [{ key: "k", account: "acc", date: "12/12/2026", type: "expense", amount: 1, description: "x" }];
   assert.throws(() => validate(s), /ignorée invalide/);
+});
+
+test("rapprochement : le type de revenu choisi est respecté, sinon déduit",()=>{
+  assert.equal(bankIncomeType("Remboursement",false),"Remboursement");
+  assert.equal(bankIncomeType("Prime",true),"Prime");
+  assert.equal(bankIncomeType(undefined,true),"Salaire");
+  assert.equal(bankIncomeType(undefined,false),"Autre");
+  assert.equal(bankIncomeType("Inconnu",false),"Autre");
+  assert.deepEqual(BANK_INCOME_TYPES.map(([v])=>v),["Salaire","Prime","Remboursement","Vente","Autre"]);
 });

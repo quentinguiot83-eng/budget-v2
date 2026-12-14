@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { AlertCircle, ArrowLeftRight, CheckCircle2, ChevronDown, FileSpreadsheet, RefreshCw, UploadCloud } from "lucide-react";
 import { today, money, type State, type Tx } from "./engine";
 import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, ignoredBankKeys, parseBankCsv, reconcileBankRows,
-  MAX_BANK_CSV_BYTES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankLink, type BankRow, type ReconciledRow } from "./bankImport";
+  MAX_BANK_CSV_BYTES, BANK_INCOME_TYPES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankLink, type BankRow, type ReconciledRow } from "./bankImport";
 import { isLikelyBankTransfer, suggestedBulkMatches, suggestStatementCategories } from "./bankReview";
 import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
 import { bankCall, refreshBankBalances, takeBankAutosync, useBankStatus, type BankSyncResult } from "./bankConnection";
@@ -26,6 +26,7 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
   const [rows,setRows]=useState<BankRow[]>([]);
   const [selected,setSelected]=useState<number[]>([]);
   const [categoriesByRow,setCategoriesByRow]=useState<Record<number,string>>({});
+  const [incomeTypesByRow,setIncomeTypesByRow]=useState<Record<number,string>>({});
   const [duplicateChoices,setDuplicateChoices]=useState<Record<number,DuplicateDecision>>({});
   const [expandedCandidates,setExpandedCandidates]=useState<number[]>([]);
   const [confirm,setConfirm]=useState(false);
@@ -115,7 +116,7 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
   }
   function effectiveCategory(row:ReconciledRow){return categoriesByRow[row.index]??suggestions[row.index]??"";}
   function resetPreview(){
-    setRows([]);setSelected([]);setCategoriesByRow({});
+    setRows([]);setSelected([]);setCategoriesByRow({});setIncomeTypesByRow({});
     setDuplicateChoices({});setExpandedCandidates([]);setConfirm(false);setVisible(100);
     setReviewTab("todo");setBatchCategory("");
   }
@@ -225,7 +226,7 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
       const category= r.type==="expense"?effectiveCategory(r):undefined;
       if(r.type==="expense"&&!category){setError("Choisis une catégorie pour toutes les dépenses sélectionnées.");return;}
       prepared.push({date:r.date,description:r.description,amount:r.amount,type:r.type,account,
-        category,incomeType:r.type==="income"?"Autre":undefined,bankImportKey:r.key});
+        category,incomeType:r.type==="income"?incomeTypesByRow[r.index]||undefined:undefined,bankImportKey:r.key});
     }
     setBusy(true);
     try{
@@ -407,6 +408,11 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
               <select value={effectiveCategory(row)} onChange={e=>{setCategoriesByRow(old=>({...old,[row.index]:e.target.value}));setConfirm(false);}}>
                 <option value="">Choisir une catégorie…</option>
                 {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+              </select></label>}
+            {checked&&row.type==="income"&&<label className="wimm-bank-category">Type de revenu
+              <select value={incomeTypesByRow[row.index]||""} onChange={e=>{setIncomeTypesByRow(old=>({...old,[row.index]:e.target.value}));setConfirm(false);}}>
+                <option value="">Automatique (Salaire si revenu attendu, sinon Autre)</option>
+                {BANK_INCOME_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}
               </select></label>}
           </div>;
         })}
