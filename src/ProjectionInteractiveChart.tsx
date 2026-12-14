@@ -1,16 +1,17 @@
-import { useMemo, useState, type KeyboardEvent, type TouchEvent } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type TouchEvent } from "react";
 import { CartesianGrid, ComposedChart, Line, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { monthLabel, type project } from "./engine";
-import { projectionMoney } from "./projectionMoney";
 import { projectionChartSeries, sampleProjectionPoints } from "./projectionSeries";
 
 type ProjectionPoint = ReturnType<typeof project>[number];
 type EventState = { activeTooltipIndex?: number | string | null };
 
-// Même présentation que la courbe de l'Accueil : une courbe principale,
-// la valeur du mois choisi au-dessus, et peu de points pour rester fluide au doigt.
-export default function ProjectionInteractiveChart({ points }: { points: ProjectionPoint[] }) {
+// Même présentation que la courbe de l'Accueil : une courbe principale et peu de
+// points pour rester fluide au doigt. Le mois touché est remonté à l'écran (onSelect),
+// qui affiche ses montants dans le résumé du haut : pas de chiffre en double.
+export default function ProjectionInteractiveChart({ points, onSelect }: {
+  points: ProjectionPoint[]; onSelect?: (date: string | null) => void;
+}) {
   const data = useMemo(() => projectionChartSeries(sampleProjectionPoints(points)), [points]);
   const [selection, setSelection] = useState<number | null>(null);
   const index = selection !== null && selection >= 0 && selection < data.length ? selection : data.length - 1;
@@ -28,6 +29,7 @@ export default function ProjectionInteractiveChart({ points }: { points: Project
     return keys;
   }, [data]);
   const showTravel = data.some((p) => p.travel > 0);
+  useEffect(() => { onSelect?.(selection === null ? null : data[index]?.date ?? null); }, [selection, index, data, onSelect]);
 
   const move = (event: EventState | undefined) => {
     if (event?.activeTooltipIndex == null) return;
@@ -60,16 +62,6 @@ export default function ProjectionInteractiveChart({ points }: { points: Project
 
   return (
     <div className="month-balance-chart projection-smooth-chart">
-      <div className="month-balance-chart-day">
-        <button type="button" className="icon" aria-label="Période précédente" disabled={index <= 0}
-          onClick={() => setSelection(Math.max(0, index - 1))}><ChevronLeft size={19}/></button>
-        <div className="month-balance-chart-day-label" aria-live="polite">
-          <span className="ws-muted">{monthLabel(active.date)}</span>
-          <strong>{projectionMoney(active.patrimonyExcludingTravel)}</strong>
-        </div>
-        <button type="button" className="icon" aria-label="Période suivante" disabled={index >= data.length - 1}
-          onClick={() => setSelection(Math.min(data.length - 1, index + 1))}><ChevronRight size={19}/></button>
-      </div>
       <div className="month-balance-chart-plot" role="slider" tabIndex={0}
         aria-label="Parcourir la projection" aria-valuemin={0} aria-valuemax={data.length - 1}
         aria-valuenow={index} aria-valuetext={monthLabel(active.date)}

@@ -5,7 +5,7 @@ import ProjectionPageStyles from "../ProjectionPageStyles";
 import SwipeActions from "../SwipeActions";
 import { BlockInfo } from "../ui";
 import { AlertTriangle, Plus, Pencil, Trash2, Target, CalendarDays, ChevronRight, SlidersHorizontal } from "lucide-react";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { LazyProjectionInteractive } from "../app/shared";
 import type { WimmView } from "../app/buildView";
 
@@ -19,7 +19,10 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
   const simulated = s.projects
     .filter((p) => upcoming(linkedConcrete(s, p) ?? p) && (p.plan || !p.linkedPlan))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const horizon = finalProjection ? monthLabel(finalProjection.date) : "";
+  // Le résumé suit le mois touché sur la courbe ; sinon, la fin de l'horizon.
+  const [picked, setPicked] = useState<string | null>(null);
+  const shownPoint = (picked && projectionData.find((p) => p.date === picked)) || finalProjection;
+  const horizon = shownPoint ? monthLabel(shownPoint.date) : "";
   // Répartition de l'épargne, reprise du Patrimoine (lecture seule ici).
   const placements = s.accounts.filter((a) => !["current", "personal"].includes(a.group) && !a.archived);
   const plan = monthlyPlan(s, month());
@@ -49,15 +52,15 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
             <p>L’inflation n’est pas prise en compte. Ce sont des estimations, pas des garanties.</p>
           </BlockInfo>
         </span>
-        <span className="ws-key projection-main-amount">{finalProjection ? projectionMoney(finalProjection.current + finalProjection.wealth) : "—"}</span>
+        <span className="ws-key projection-main-amount">{shownPoint ? projectionMoney(shownPoint.current + shownPoint.wealth) : "—"}</span>
         <span className="ws-muted">Avant fiscalité estimée · comptes courants et placements</span>
         <div className="ws-budget-split" data-tour="projection-split">
-          <div><span className="ws-muted">Après fiscalité</span><strong className="ws-figure">{finalProjection ? projectionMoney(finalProjection.current + finalProjection.wealthNet) : "—"}</strong></div>
-          <div><span className="ws-muted">Épargne voyage</span><strong className="ws-figure">{finalProjection ? projectionMoney(finalProjection.travel) : "—"}</strong></div>
+          <div><span className="ws-muted">Après fiscalité</span><strong className="ws-figure">{shownPoint ? projectionMoney(shownPoint.current + shownPoint.wealthNet) : "—"}</strong></div>
+          <div><span className="ws-muted">Épargne voyage</span><strong className="ws-figure">{shownPoint ? projectionMoney(shownPoint.travel) : "—"}</strong></div>
         </div>
         <div className="ws-projection-chart" data-tour="projection-chart">
           <Suspense fallback={<div className="chart-loading"/>}>
-            <LazyProjectionInteractive points={projectionData}/>
+            <LazyProjectionInteractive key={years} points={projectionData} onSelect={setPicked}/>
           </Suspense>
         </div>
         {finalProjection && finalProjection.deficit > 0 && (
