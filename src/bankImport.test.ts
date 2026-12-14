@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBankCsv, guessBankMapping, convertBankRows, reconcileBankRows, findBankDuplicateCandidates, readBankAmount, applyBankLinks, type BankRow } from "./bankImport";
-import { emptyState, today, type Tx } from "./engine";
+import { parseBankCsv, guessBankMapping, convertBankRows, reconcileBankRows, findBankDuplicateCandidates, readBankAmount, applyBankLinks, ignoreBankRows, ignoredBankKeys, restoreBankRows, type BankRow } from "./bankImport";
+import { emptyState, today, validate, type Tx } from "./engine";
 const csv = "Date;Libellé;Montant\n12/10/2026;\"CARREFOUR;MARSEILLE\";-42,80\n11/10/2026;Virement reçu;+75,00";
 test("CSV with quoted semicolons, French decimals and header suggestions",()=>{
   const table=parseBankCsv(csv);
@@ -136,4 +136,27 @@ test("correspondance confirmée : la ligne bancaire n'est plus reproposée aux s
   assert.throws(() => applyBankLinks(transactions, rows, "acc", [{ transactionId: "m2", key: before[1].key }]), /ne correspond plus/);
   const keyed = { ...other, id: "m3", amount: 6000, bankImportKey: "csv:autre" } as Tx;
   assert.throws(() => applyBankLinks([...transactions, keyed], rows, "acc", [{ transactionId: "m3", key: before[1].key }]), /déjà rapprochée/);
+});
+
+test("ligne ignorée : plus proposée, réversible, sans toucher aux opérations", () => {
+  const s = emptyState();
+  const rows: BankRow[] = [
+    { index: 0, date: "2026-12-12", description: "VIR VERS LIVRET A", type: "expense", amount: 20000 },
+    { index: 1, date: "2026-12-13", description: "CB PHARMACIE", type: "expense", amount: 1240 },
+  ];
+  const first = reconcileBankRows(rows, s.transactions, "acc", ignoredBankKeys(s, "acc"));
+  assert.equal(ignoreBankRows(s, [first[0]], "acc"), 1);
+  assert.equal(ignoreBankRows(s, [first[0]], "acc"), 0, "pas de doublon");
+  assert.equal(s.transactions.length, 0);
+  assert.deepEqual(s.bankIgnored, [{ key: first[0].key, account: "acc", date: "2026-12-12", type: "expense", amount: 20000, description: "VIR VERS LIVRET A" }]);
+  // Synchro suivante : la ligne ignorée n'est ni nouvelle ni à vérifier.
+  assert.deepEqual(reconcileBankRows(rows, s.transactions, "acc", ignoredBankKeys(s, "acc")).map(r => r.status), ["ignored", "new"]);
+  // Autre compte : non concerné.
+  assert.equal(ignoredBankKeys(s, "autre").size, 0);
+  assert.doesNotThrow(() => validate(s));
+  // Erreur : on la rétablit, elle est de nouveau proposée.
+  assert.equal(restoreBankRows(s, [first[0].key]), 1);
+  assert.deepEqual(reconcileBankRows(rows, s.transactions, "acc", ignoredBankKeys(s, "acc")).map(r => r.status), ["new", "new"]);
+  s.bankIgnored = [{ key: "k", account: "acc", date: "12/12/2026", type: "expense", amount: 1, description: "x" }];
+  assert.throws(() => validate(s), /ignorée invalide/);
 });

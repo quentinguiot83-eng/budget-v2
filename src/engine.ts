@@ -258,6 +258,11 @@ export type MonthlyForecast = {
   fixedCategories?: { id: string; planned: number }[];
 };
 
+export type BankIgnoredRow = {
+  key: string; account: string; date: string;
+  type: "expense" | "income"; amount: number; description: string;
+};
+
 export type State = {
 
   schema: 1;
@@ -269,6 +274,9 @@ export type State = {
   }[];
 
   monthlyForecasts?: Record<string, MonthlyForecast>;
+  /** Lignes de relevé bancaire volontairement ignorées (ex. virement entre ses comptes) :
+   * elles ne sont plus proposées au rapprochement, et peuvent être rétablies. */
+  bankIgnored?: BankIgnoredRow[];
   /** Réponses annuelles aux alertes de deux budgets dépassés. */
   budgetIncreaseDecisions?: Record<string, "accepted" | "declined">;
 
@@ -2703,6 +2711,15 @@ export function validate(s: State) {
   const bankKeys=s.transactions.map(t=>t.bankImportKey).filter((key):key is string=>!!key);
   if(bankKeys.some(key=>typeof key!=="string"||key.length>450)||new Set(bankKeys).size!==bankKeys.length)
     throw Error("Opération bancaire importée en double.");
+  if(s.bankIgnored!==undefined){
+    if(!Array.isArray(s.bankIgnored)||s.bankIgnored.length>3000)throw Error("Liste de lignes ignorées invalide.");
+    if(new Set(s.bankIgnored.map(i=>i.key)).size!==s.bankIgnored.length)throw Error("Ligne bancaire ignorée en double.");
+    for(const i of s.bankIgnored)if(
+      typeof i.key!=="string"||!i.key||i.key.length>450||typeof i.account!=="string"||
+      typeof i.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(i.date)||!["expense","income"].includes(i.type)||
+      !Number.isSafeInteger(i.amount)||i.amount<=0||typeof i.description!=="string"||i.description.length>180
+    )throw Error("Ligne bancaire ignorée invalide.");
+  }
 
   const due = s.transactions.map((t) => t.dueKey).filter(Boolean);
 

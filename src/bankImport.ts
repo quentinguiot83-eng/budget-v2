@@ -1,11 +1,11 @@
-import type { Tx } from "./engine";
+import type { BankIgnoredRow, State, Tx } from "./engine";
 
 /** Parse a bank export entirely in the browser; never upload the source CSV. */
 export type CsvTable = { columns: string[]; rows: string[][] };
 export type CsvMapping = { date: number; description: number; amount: number; debit: number; credit: number };
 export type BankRow = { index: number; date: string; description: string; type: "expense" | "income"; amount: number };
 export type ReconciledRow = BankRow & {
-  key: string; status: "matched" | "possible" | "new"; matches: number;
+  key: string; status: "matched" | "possible" | "new" | "ignored"; matches: number;
 };
 export const MAX_BANK_CSV_BYTES = 4 * 1024 * 1024;
 
@@ -172,7 +172,7 @@ export function findBankDuplicateCandidates(
     });
 }
 
-export function reconcileBankRows(rows:BankRow[], transactions:Tx[], account:string):ReconciledRow[]{
+export function reconcileBankRows(rows:BankRow[], transactions:Tx[], account:string, ignored:ReadonlySet<string>=new Set()):ReconciledRow[]{
   const existing=transactions.filter(t=>t.account===account&&(t.type==="income"||t.type==="expense"));
   const exactCounts=new Map<string,number>();
   const knownImportKeys=new Set<string>();
@@ -198,7 +198,8 @@ export function reconcileBankRows(rows:BankRow[], transactions:Tx[], account:str
     if(matched)consumed.set(sig,(consumed.get(sig)||0)+1);
     // A suggestion is only a warning; never silently merge two operations.
     const possible=!matched && findBankDuplicateCandidates(row,indexedCandidates.get(row.type+":"+row.amount)||[],account).length>0;
-    return {...row,key,status:alreadyImported||matched?"matched":possible?"possible":"new",
+    // Une ligne déjà présente le reste ; sinon, une ligne ignorée n'est plus proposée.
+    return {...row,key,status:alreadyImported||matched?"matched":ignored.has(key)?"ignored":possible?"possible":"new",
       matches:(exactCounts.get(sig)||0)};
   });
 }
@@ -224,4 +225,27 @@ export function applyBankLinks(transactions: Tx[], rows: BankRow[], account: str
     usedKeys.add(link.key); usedTx.add(link.transactionId);
   }
   return links.length;
+}
+
+/** Clés ignorées pour un compte. */
+export function ignoredBankKeys(s: Pick<State,"bankIgnored">, account: string): Set<string> {
+  return new Set((s.bankIgnored || []).filter(i => i.account === account).map(i => i.key));
+}
+/** Ignore des lignes du relevé (réversible) : aucune opération n'est créée ni modifiée. */
+export function ignoreBankRows(s: State, rows: Pick<ReconciledRow,"key"|"date"|"type"|"amount"|"description">[], account: string): number {
+  const list = s.bankIgnored || [];
+  const known = new Set(list.map(i => i.key));
+  const added: BankIgnoredRow[] = rows.filter(r => !known.has(r.key)).map(r => ({
+    key: r.key, account, date: r.date, type: r.type, amount: r.amount, description: r.description.slice(0, 180),
+  }));
+  if (list.length + added.length > 3000) throw Error("Trop de lignes ignorées : rétablis-en quelques-unes d’abord.");
+  s.bankIgnored = [...list, ...added];
+  return added.length;
+}
+/** Rétablit des lignes ignorées par erreur : elles seront de nouveau proposées. */
+export function restoreBankRows(s: State, keys: string[]): number {
+  const before = (s.bankIgnored || []).length;
+  const drop = new Set(keys);
+  s.bankIgnored = (s.bankIgnored || []).filter(i => !drop.has(i.key));
+  return before - s.bankIgnored.length;
 }
