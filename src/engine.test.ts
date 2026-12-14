@@ -893,7 +893,11 @@ test("projet financé non déduit, projet impossible explicite", () => {
   ];
   assert.equal(project(s, 1).at(-1)!.wealth, 0);
   assert.equal(project(s, 1).at(-1)!.deficit, 5000);
+  // La cause du manque est nommée : le projet, son compte et son premier mois.
+  assert.deepEqual(project(s, 1).at(-1)!.deficitCauses,
+    [{ kind: "project", label: "Projet", account: "save", amount: 5000, since: month(addMonths(today(), 1)) }]);
   s.projects[0].settled = true;
+  assert.equal(project(s, 1).at(-1)!.deficitCauses, undefined);
   assert.equal(project(s, 1).at(-1)!.wealth, 10000);
 });
 

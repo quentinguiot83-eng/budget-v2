@@ -14,3 +14,15 @@ export function projectionChartSeries<T extends {
     patrimonyAfterTaxExcludingTravel: point.current + point.wealthNet,
   }));
 }
+
+/**
+ * Allège la courbe pour qu'elle reste fluide au doigt : au plus `max` points,
+ * en gardant toujours le premier et le dernier mois.
+ */
+export function sampleProjectionPoints<T>(points: readonly T[], max = 61): T[] {
+  if (points.length <= max) return [...points];
+  const step = Math.ceil((points.length - 1) / (max - 1));
+  const kept = points.filter((_, i) => i % step === 0);
+  if (kept[kept.length - 1] !== points[points.length - 1]) kept.push(points[points.length - 1]);
+  return kept;
+}
