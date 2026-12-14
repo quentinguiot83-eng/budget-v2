@@ -79,7 +79,7 @@ test("Soldes bancaires : montant signé, solde instantané privilégié, écarts
   assert.deepEqual(bankBalanceGaps(checks, c => wimm[c.target]).map(g => [g.uid, g.wimm, g.gap]), [["b", 990000, 10000], ["c", 12500, -500]]);
 });
 
-test("Soldes bancaires : Wimm compare le compte suivi, et la partie banque du compte perso (sans les espèces)", async () => {
+test("Soldes bancaires : Wimm compare le compte courant suivi, et la partie banque du compte perso (sans les espèces)", async () => {
   const { emptyState } = await import("./engine.ts");
   const { emptyPersonalState } = await import("./personal.ts");
   const { bankTargets, wimmTargetBalance } = await import("./bankBalances.ts");
@@ -99,10 +99,10 @@ test("Soldes bancaires : Wimm compare le compte suivi, et la partie banque du co
     { id: "p2", type: "adjust", cashTransfer: true, amount: 3000, date: "2026-12-02", description: "Retrait" },
     { id: "p3", type: "expense", amount: 2000, date: "2026-12-04", description: "Livre" },
   ];
-  assert.deepEqual(bankTargets(s, ps).household.map(t => t.id), ["cc", "livret"]);
+  assert.deepEqual(bankTargets(s, ps).household.map(t => t.id), ["cc"], "comptes courants seulement");
   assert.deepEqual(bankTargets(s, ps).personal.map(t => t.id), ["personal"]);
   assert.equal(wimmTargetBalance(s, ps, "u", "cc"), 97500);
-  assert.equal(wimmTargetBalance(s, ps, "u", "livret"), 500000);
+  assert.equal(wimmTargetBalance(s, ps, "u", "livret"), undefined, "livret non suivi");
   assert.equal(wimmTargetBalance(s, ps, "u", "old"), undefined);
   // 200 € − 30 € retirés − 20 € par carte = 150 € en banque (les 10 € de café sont payés en espèces).
   assert.equal(wimmTargetBalance(s, ps, "u", "personal"), 15000);

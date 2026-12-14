@@ -182,10 +182,9 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           <section className="ws-card ws-list" data-tour="home-actions" aria-label="À faire et alertes">
             <h2 className="ws-card-title" style={{ paddingTop: 12 }}>À faire</h2>
             {balanceGaps.map(g => {
-              const wealth = s.accounts.find(a => a.id === g.target)?.group === "wealth";
               return (
                 <button type="button" className="ws-row" key={"bank-gap-" + g.uid}
-                  onClick={() => navigate(g.target === "personal" ? "personal" : wealth ? "wealth" : "bank")}>
+                  onClick={() => navigate(g.target === "personal" ? "personal" : "bank")}>
                   <span className="ws-icon-tile is-warning" aria-hidden="true"><Bell size={20}/></span>
                   <span className="ws-row-main"><span className="ws-row-title">Solde différent de la banque · {g.name}</span>
                     <span className="ws-row-sub">Banque {money(g.amount)} · Wimm {money(g.wimm)} · écart {money(g.gap)} · synchro du {dateLabel(bankBalances!.checkedAt.slice(0, 10))}</span></span>

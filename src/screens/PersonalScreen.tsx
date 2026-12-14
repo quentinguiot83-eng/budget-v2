@@ -5,7 +5,10 @@ import { SortableList } from "../SortableList";
 import SwipeActions from "../SwipeActions";
 import { Row, Empty, BlockInfo, Progress } from "../ui";
 import { UserRound, Pencil, Trash2, ArrowDownLeft, ArrowUpRight, Wallet, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, Coins, Plus, Search, SlidersHorizontal, ChartNoAxesCombined, CalendarDays, Check } from "lucide-react";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import PersonalBankSync from "../PersonalBankSync";
+import { useBankStatus } from "../bankConnection";
 import { LazyPersonalProjectionChart } from "../app/shared";
 import type { WimmView } from "../app/buildView";
 
@@ -21,7 +24,11 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
     setMobileQuickAddOpen, setMonth, setPersonalFiltersExpanded, setPersonalProjectionMonths,
     setPersonalTab, setPersonalTransactionCategory, setPersonalTransactionQuery,
     setPersonalTransactionType, setSelectedPersonalBudget, showError, transferPersonal,
+    importPersonalBank, ignorePersonalBankLines, restorePersonalBankLines,
   } = view;
+  // Synchro bancaire du compte perso : visible seulement si une banque y est connectée.
+  const personalBank = useBankStatus().connections.find(c => c.scope === "personal");
+  const [bankSyncOpen, setBankSyncOpen] = useState(false);
   return (
     <>
       {!ps.account ? (
@@ -304,6 +311,11 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
   </div>
   <span className={`ws-key${privateBalance < 0 ? " ws-negative" : ""}`}>{money(privateBalance)}</span>
   <span className="ws-muted">{privateCash > 0 ? money(privateBank) + " en banque · " + money(privateCash) + " en espèces" : "Solde actuel · " + dateLabel(today())}</span>
+  {personalBank && (
+    <button type="button" className="ws-pill" style={{ justifySelf: "start", alignSelf: "flex-start" }} onClick={() => setBankSyncOpen(o => !o)}>
+      <RefreshCw size={15} aria-hidden="true"/> {personalBank.expired ? "Reconnecter " + personalBank.aspsp : "Synchroniser " + personalBank.aspsp}
+    </button>
+  )}
   {/* Même lecture que l'accueil du foyer : revenus, dépenses, puis balance prévisionnelle. */}
   <div className="ws-hero-figures">
     <button type="button" onClick={() => { setPersonalTransactionType("all"); setPersonalTab("transactions"); }}
@@ -326,6 +338,10 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
     </div>}
   </div>
 </section>
+{personalBank && bankSyncOpen && personalOwnerId && (
+  <PersonalBankSync ps={ps} s={s} ownerId={personalOwnerId} connection={personalBank} autoStart
+    onImport={importPersonalBank} onIgnore={ignorePersonalBankLines} onRestore={restorePersonalBankLines}/>
+)}
 
 <section className="ws-card ws-list" aria-label="Budget lié au foyer">
   <div className="ws-row">
