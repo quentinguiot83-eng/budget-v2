@@ -113,14 +113,11 @@ export function createProjectActions(ctx: WimmCore & BaseActions & AccountAction
         field("name", t ? "Nom du voyage" : "Nom", t?.name),
         field("start", "Départ", t?.start || shiftMonth(month(), 3) + "-01", "date"),
         field("end", "Retour", t?.end || shiftMonth(month(), 3) + "-08", "date"),
-        amountField("budget", "Budget du voyage (€)", t?.budget || 0,
-          "C’est l’objectif à mettre de côté. Tu le répartis en catégories sur la page du voyage."),
+        amountField("budget", "Budget total (€)", t?.budget || 0,
+          "Tu le répartis en budgets (vols, logement…) sur la page du voyage."),
         ...(accounts.length ? [
           choice("account", "Financé par", accounts, project?.account || defaultTripAccount(s) || accounts[0][0]),
-          amountField("saved", "Déjà de côté (€)", project ? projectSaved(s, project) : 0,
-            "Pris sur le solde du compte choisi."),
         ] : []),
-        ...linkField(project),
       ],
       async (v) => {
         if (v.end < v.start)
@@ -150,10 +147,8 @@ export function createProjectActions(ctx: WimmCore & BaseActions & AccountAction
             id: projectId, name: entry.name, type: "Voyage", date: entry.start, amount: entry.budget,
             account: v.account || "", active: !!v.account, settled: false, plan: false,
           };
-          p.linkedPlan = readLink(v);
-          if (!p.linkedPlan) delete p.linkedPlan;
+          // Voyage simplifié : seulement le compte qui le finance (pas de montant « de côté » à saisir).
           if (v.account) { p.account = v.account; p.active = old ? old.active : true; }
-          if (v.account) applySaved(d, p, euro(v.saved || "0"), old);
           d.projects = old ? d.projects.map((x) => (x.id === projectId ? p : x)) : [...d.projects, p];
           syncTripProject(d, entry);
         }, "Voyage enregistré");
