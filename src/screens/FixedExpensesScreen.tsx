@@ -1,17 +1,16 @@
-import { monthLabel, money, previousDate, today, dateLabel, ruleProgress } from "../engine";
+import { monthLabel, money, previousDate, today, dateLabel } from "../engine";
 import { SortableList } from "../SortableList";
 import SwipeActions from "../SwipeActions";
 import { BlockInfo } from "../ui";
-import { Plus, Pencil, Trash2, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import type { WimmView } from "../app/buildView";
 
 export default function FixedExpensesScreen({ view }: { view: WimmView }) {
   const {
-    change, confirmAction, editRule, fixedRemaining, navigate, s, selectedMonth, totals,
+    change, confirmAction, editRule, fixedRemaining, s, selectedMonth, totals,
   } = view;
   const percent = totals.fixed > 0 ? Math.round(totals.fixedPaid / totals.fixed * 100) : 0;
   const active = s.rules.filter(r => r.kind === "fixed" && (!r.end || r.end >= selectedMonth + "-01"));
-  const credits = s.rules.filter(r => r.kind === "credit" && (!r.end || r.end >= selectedMonth + "-01"));
   const rhythm = (n: number) => n === 1 ? "Mensuel" : n === 3 ? "Trimestriel" : "Annuel";
   return (
     <div className="ws-stack wimm-fixed">
@@ -64,29 +63,6 @@ export default function FixedExpensesScreen({ view }: { view: WimmView }) {
         )}
       </section>
 
-      {credits.length > 0 && (
-        <section className="ws-card ws-list" aria-label="Crédits et paiements en plusieurs fois">
-          <div className="ws-head" style={{ paddingTop: 8 }}>
-            <span className="ws-head-title">
-              <h2 className="ws-card-title">Crédits</h2>
-              <BlockInfo title="Échéances des crédits"><p>Les échéances prévues figurent dans les charges fixes du mois où elles sont dues. Elles ne sont pas comptées une seconde fois.</p></BlockInfo>
-            </span>
-            <button type="button" className="ws-link" onClick={() => navigate("loans")}>Gérer <ChevronRight size={16} aria-hidden="true"/></button>
-          </div>
-          {credits.map(r => {
-            const { paid } = ruleProgress(s, r);
-            return (
-              <button type="button" className="ws-row" key={r.id} onClick={() => editRule(r, "credit")}>
-                <span className="ws-row-main">
-                  <span className="ws-row-title">{r.name}</span>
-                  <span className="ws-row-sub">{paid}/{r.count || 0} échéances</span>
-                </span>
-                <span className="ws-amount">{money(r.amount)} / mois</span>
-              </button>
-            );
-          })}
-        </section>
-      )}
     </div>
   );
 }
