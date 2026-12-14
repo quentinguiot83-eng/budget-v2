@@ -24,19 +24,17 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
   const [map,setMap]=useState<CsvMapping>({date:-1,description:-1,amount:-1,debit:-1,credit:-1});
   const [fileName,setFileName]=useState("");
   const [rows,setRows]=useState<BankRow[]>([]);
-  const [selected,setSelected]=useState<number[]>([]);
   const [categoriesByRow,setCategoriesByRow]=useState<Record<number,string>>({});
   const [incomeTypesByRow,setIncomeTypesByRow]=useState<Record<number,string>>({});
+  const [descriptionsByRow,setDescriptionsByRow]=useState<Record<number,string>>({});
   const [duplicateChoices,setDuplicateChoices]=useState<Record<number,DuplicateDecision>>({});
   const [expandedCandidates,setExpandedCandidates]=useState<number[]>([]);
-  const [confirm,setConfirm]=useState(false);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [visible,setVisible]=useState(100);
   const [reviewTab,setReviewTab]=useState<"todo"|"new"|"possible"|"matched"|"ignored"|"all">("todo");
   const [mappingOpen,setMappingOpen]=useState(false);
-  const [batchCategory,setBatchCategory]=useState("");
   const bank=useBankStatus();
   const linked=bank.connections.find(c=>c.scope==="household");
   const [synced,setSynced]=useState<BankSyncResult|null>(null);
@@ -65,7 +63,6 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
   const suggestions=useMemo(()=>suggestStatementCategories(
     matched,state.transactions,account,new Set(state.categories.filter(c=>!c.archived).map(c=>c.id))
   ),[matched,state.transactions,account,state.categories]);
-  const selection=selected.map(i=>matched.find(row=>row.index===i)).filter((r):r is ReconciledRow=>!!r);
   const countNew=matched.filter(r=>r.status==="new" || (r.status==="possible"&&duplicateChoices[r.index]?.action==="import")).length;
   const countToReview=matched.filter(r=>r.status==="possible"&&!duplicateChoices[r.index]).length;
   const countMatched=matchedCount+resolvedExisting;
@@ -84,26 +81,17 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
       r.status==="new"||(r.status==="possible"&&duplicateChoices[r.index]?.action==="import")?1:2;
     return priority(a)-priority(b) || b.date.localeCompare(a.date) || a.index-b.index;
   });
-  const newRowsForBatch=matched.filter(r=>r.status==="new" && r.date>=accountStart && r.date<=today() &&
-    !isLikelyBankTransfer(r.description));
-  const unmatchedExpenses=selection.filter(r=>r.type==="expense" && !(categoriesByRow[r.index]??suggestions[r.index])).length;
   const bestMatches=useMemo(()=>suggestedBulkMatches(
     matched,candidatesByRow,state.transactions.filter(t=>t.account===account),duplicateChoices
   ),[matched,candidatesByRow,state.transactions,account,duplicateChoices]);
-  // Lignes reconnues comme déjà saisies dans Wimm : enregistrées avec l'import.
-  const links:BankLink[]=matched.flatMap(r=>{
-    const d=duplicateChoices[r.index];
-    return r.status==="possible"&&d?.action==="skip"?[{transactionId:d.transactionId,key:r.key}]:[];
-  });
   /** Ignorer une ligne (réversible) : elle n'est plus proposée aux synchros suivantes. */
   async function ignoreRow(row:ReconciledRow){
     if(!onIgnore||busy)return;
     setError("");setMessage("");setBusy(true);
     try{
       await onIgnore([row],account);
-      setSelected(old=>old.filter(i=>i!==row.index));
       setDuplicateChoices(old=>{const next={...old};delete next[row.index];return next;});
-      setConfirm(false);setMessage("Ligne ignorée. Tu peux la rétablir dans l’onglet « Ignorées ».");
+      setMessage("Ligne ignorée. Tu peux la rétablir dans l’onglet « Ignorées ».");
     }catch(e){setError(e instanceof Error?e.message:"Impossible d’ignorer cette ligne.");}
     finally{setBusy(false);}
   }
@@ -116,9 +104,9 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
   }
   function effectiveCategory(row:ReconciledRow){return categoriesByRow[row.index]??suggestions[row.index]??"";}
   function resetPreview(){
-    setRows([]);setSelected([]);setCategoriesByRow({});setIncomeTypesByRow({});
-    setDuplicateChoices({});setExpandedCandidates([]);setConfirm(false);setVisible(100);
-    setReviewTab("todo");setBatchCategory("");
+    setRows([]);setCategoriesByRow({});setIncomeTypesByRow({});setDescriptionsByRow({});
+    setDuplicateChoices({});setExpandedCandidates([]);setVisible(100);
+    setReviewTab("todo");
   }
   /** Les lignes synchronisées suivent exactement le même contrôle qu'un relevé CSV. */
   function showSynced(result:BankSyncResult,uid:string){
@@ -171,70 +159,43 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
       setRows(result);setMappingOpen(false);
     }catch(e){setError(e instanceof Error?e.message:"Impossible d’analyser le fichier.");}
   }
-  function toggle(index:number){
-    setSelected(old=>old.includes(index)?old.filter(i=>i!==index):[...old,index]);setConfirm(false);
+  /** Mémorise tout de suite les lignes reconnues comme déjà saisies : elles ne seront plus proposées. */
+  async function saveLinks(links:BankLink[],done:string){
+    if(busy||!links.length)return;
+    setError("");setMessage("");setBusy(true);
+    try{ await onImport([],rows,account,links); setMessage(done); }
+    catch(e){setError(e instanceof Error?e.message:"Impossible de mémoriser cette correspondance.");}
+    finally{setBusy(false);}
   }
-  function markExisting(index:number,transactionId:string){
-    if(Object.entries(duplicateChoices).some(([other,d])=>
-      Number(other)!==index&&d.action==="skip"&&d.transactionId===transactionId)){
-      setError("Cette opération Wimm est déjà rapprochée avec une autre ligne du relevé.");return;
-    }
-    setError("");
-    setDuplicateChoices(old=>({...old,[index]:{action:"skip",transactionId}}));
-    setSelected(old=>old.filter(i=>i!==index));setConfirm(false);
+  function markExisting(row:ReconciledRow,transactionId:string){
+    void saveLinks([{transactionId,key:row.key}],"Correspondance mémorisée : cette ligne ne sera plus proposée.");
   }
   function markToImport(index:number){
     setError("");
     setDuplicateChoices(old=>({...old,[index]:{action:"import"}}));
-    setSelected(old=>old.includes(index)?old:[...old,index]);setConfirm(false);
   }
   function acceptClearMatches(){
     if(!bestMatches.length)return;
-    setDuplicateChoices(old=>{
-      const next={...old};
-      for(const match of bestMatches)next[match.rowIndex]={action:"skip",transactionId:match.transactionId};
-      return next;
-    });
-    const confirmed=new Set(bestMatches.map(m=>m.rowIndex));
-    setSelected(old=>old.filter(i=>!confirmed.has(i)));
-    setConfirm(false);setMessage(bestMatches.length+" correspondance(s) confirmée(s) sans créer de nouvelle opération.");
+    const keys=new Map(matched.map(r=>[r.index,r.key]));
+    void saveLinks(bestMatches.map(m=>({transactionId:m.transactionId,key:keys.get(m.rowIndex)!})),
+      bestMatches.length+" correspondance(s) confirmée(s) sans créer de nouvelle opération.");
   }
-  function selectAllNew(){
-    const ids=new Set(newRowsForBatch.map(r=>r.index));
-    setSelected(old=>[...new Set([...old,...ids])]);
-    setConfirm(false);
-    setReviewTab("new");
-  }
-  function applyCategoryToSelection(){
-    if(!batchCategory || !categories.some(c=>c.id===batchCategory))return;
-    setCategoriesByRow(old=>{
-      const next={...old};
-      for(const row of selection)if(row.type==="expense")next[row.index]=batchCategory;
-      return next;
-    });
-    setConfirm(false);
-  }
-  async function importRows(){
-    if(busy||!confirm||(!selection.length&&!links.length))return;
+  function effectiveDescription(row:ReconciledRow){return descriptionsByRow[row.index]??row.description;}
+  /** Ajoute une seule ligne du relevé, avec la description et la catégorie choisies. */
+  async function addRow(r:ReconciledRow){
+    if(busy)return;
     setError("");setMessage("");
-    const prepared:BankDraft[]=[];
-    for(const r of selection){
-      if(r.status==="matched"||r.date<accountStart||r.date>today()){setError("Une ligne sélectionnée est déjà présente ou hors période autorisée.");return;}
-      if(r.status==="possible"&&duplicateChoices[r.index]?.action!=="import"){
-        setError("Choisis d’abord comment traiter chaque doublon possible.");return;
-      }
-      const category= r.type==="expense"?effectiveCategory(r):undefined;
-      if(r.type==="expense"&&!category){setError("Choisis une catégorie pour toutes les dépenses sélectionnées.");return;}
-      prepared.push({date:r.date,description:r.description,amount:r.amount,type:r.type,account,
-        category,incomeType:r.type==="income"?incomeTypesByRow[r.index]||undefined:undefined,bankImportKey:r.key});
-    }
+    if(r.status==="matched"||r.status==="ignored"||r.date<accountStart||r.date>today()){setError("Cette ligne est déjà présente ou hors période autorisée.");return;}
+    if(r.status==="possible"&&duplicateChoices[r.index]?.action!=="import"){setError("Indique d’abord si une opération Wimm correspond.");return;}
+    const description=effectiveDescription(r).trim();
+    if(!description){setError("Indique une description.");return;}
+    const category=r.type==="expense"?effectiveCategory(r):undefined;
+    if(r.type==="expense"&&!category){setError("Choisis une catégorie pour cette dépense.");return;}
+    const draft:BankDraft={date:r.date,description:description.slice(0,180),amount:r.amount,type:r.type,account,
+      category,incomeType:r.type==="income"?incomeTypesByRow[r.index]||undefined:undefined,bankImportKey:r.key};
     setBusy(true);
-    try{
-      await onImport(prepared,rows,account,links);
-      setMessage([prepared.length?prepared.length+" opération(s) enregistrée(s)":"",
-        links.length?links.length+" correspondance(s) mémorisée(s) : elles ne seront plus proposées":""].filter(Boolean).join(" · ")+".");
-      setSelected([]);setConfirm(false);setDuplicateChoices({});
-    }catch(e){setError(e instanceof Error?e.message:"Import impossible.");}
+    try{ await onImport([draft],rows,account,[]); setMessage("« "+draft.description+" » ajoutée."); }
+    catch(e){setError(e instanceof Error?e.message:"Ajout impossible.");}
     finally{setBusy(false);}
   }
   if(!accounts.length)return <section className="card"><h2>Rapprochement bancaire</h2><p>Ajoute d’abord un compte courant.</p></section>;
@@ -324,11 +285,6 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
             onClick={()=>{setReviewTab(tab);setVisible(100);}}>{label} <strong>{count}</strong></button>
         ))}
       </div>
-      <div className="wimm-bank-review-tools">
-        <button type="button" className="secondary" disabled={busy||!newRowsForBatch.length}
-          onClick={selectAllNew}>Sélectionner les {newRowsForBatch.length} nouvelles opérations hors virements</button>
-        <button type="button" className="text" disabled={busy||!selected.length} onClick={()=>{setSelected([]);setConfirm(false);}}>Tout désélectionner</button>
-      </div>
       <p className="muted wimm-bank-visible-count">
         {visibleRows.length} opération(s) dans cette vue. Les transferts et les correspondances incertaines restent à vérifier manuellement.
       </p>
@@ -343,19 +299,18 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
           const candidates=candidatesByRow.get(row.index)||[];
           const allowed=row.status!=="matched"&&row.status!=="ignored"&&row.date>=accountStart&&row.date<=today()&&
             (row.status!=="possible"||decision?.action==="import");
-          const checked=selected.includes(row.index);
           const duplicateSummary=row.status==="possible"
             ? !decision?"Correspondance à vérifier":decision.action==="skip"?"Déjà présente · confirmé":"Nouvelle · confirmé"
             :row.status==="matched"?"Déjà présente":row.status==="ignored"?"Ignorée":"Nouvelle";
           const needsTransferCheck=isLikelyBankTransfer(row.description)&&row.status!=="matched"&&row.status!=="ignored";
           const canIgnore=!!onIgnore&&(row.status==="new"||(row.status==="possible"&&decision?.action!=="skip"));
           return <div className={"wimm-bank-row "+(row.status==="matched"||row.status==="ignored"?"is-matched":"")} key={row.index}>
-            <label className="wimm-bank-row-main"><input type="checkbox" disabled={!allowed||busy} checked={checked} onChange={()=>toggle(row.index)}/>
+            <div className="wimm-bank-row-main">
               <span><strong>{row.description}</strong>
                 <small>{row.date} · {duplicateSummary}{row.date<accountStart?" · Avant solde initial":""}</small>
                 {needsTransferCheck&&<small className="wimm-bank-transfer-warning">Virement possible : vérifie qu’il ne s’agit pas d’un transfert entre tes comptes.</small>}
               </span>
-              <strong className={row.type==="income"?"positive":"negative-money"}>{row.type==="expense"?"−":"+"}{money(row.amount)}</strong></label>
+              <strong className={row.type==="income"?"positive":"negative-money"}>{row.type==="expense"?"−":"+"}{money(row.amount)}</strong></div>
             {(canIgnore||row.status==="ignored")&&<div className="wimm-bank-review-tools">
               {canIgnore&&<button type="button" className="text" disabled={busy} onClick={()=>void ignoreRow(row)}>Ignorer cette ligne</button>}
               {row.status==="ignored"&&onRestore&&<button type="button" className="text" disabled={busy} onClick={()=>void restore([row.key])}>Ne plus ignorer</button>}
@@ -386,7 +341,7 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
                   <button type="button" className={"wimm-bank-duplicate-choice"+(isChosen?" selected":"")}
                     aria-pressed={isChosen} disabled={busy||usedElsewhere}
                     title={usedElsewhere?"Déjà rapprochée avec une autre ligne du relevé":undefined}
-                    onClick={()=>markExisting(row.index,tx.id)}>
+                    onClick={()=>markExisting(row,tx.id)}>
                     {isChosen?"✓ C’est cette opération":usedElsewhere?"Déjà rapprochée":"C’est cette opération"}
                   </button>
                 </div>;
@@ -404,41 +359,27 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
                 Ligne rapprochée : elle ne sera pas importée. L’opération Wimm reste inchangée.
               </small>}
             </div>}
-            {checked&&row.type==="expense"&&<label className="wimm-bank-category">Catégorie
-              <select value={effectiveCategory(row)} onChange={e=>{setCategoriesByRow(old=>({...old,[row.index]:e.target.value}));setConfirm(false);}}>
-                <option value="">Choisir une catégorie…</option>
-                {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-              </select></label>}
-            {checked&&row.type==="income"&&<label className="wimm-bank-category">Type de revenu
-              <select value={incomeTypesByRow[row.index]||""} onChange={e=>{setIncomeTypesByRow(old=>({...old,[row.index]:e.target.value}));setConfirm(false);}}>
-                <option value="">Automatique (Salaire si revenu attendu, sinon Autre)</option>
-                {BANK_INCOME_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}
-              </select></label>}
+            {allowed&&<div className="wimm-bank-row-edit">
+              <label className="wimm-bank-category">Description
+                <input type="text" value={effectiveDescription(row)} maxLength={180} disabled={busy}
+                  onChange={e=>setDescriptionsByRow(old=>({...old,[row.index]:e.target.value}))}/></label>
+              {row.type==="expense"&&<label className="wimm-bank-category">Catégorie
+                <select value={effectiveCategory(row)} disabled={busy} onChange={e=>setCategoriesByRow(old=>({...old,[row.index]:e.target.value}))}>
+                  <option value="">Choisir une catégorie…</option>
+                  {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+                </select></label>}
+              {row.type==="income"&&<label className="wimm-bank-category">Type de revenu
+                <select value={incomeTypesByRow[row.index]||""} disabled={busy} onChange={e=>setIncomeTypesByRow(old=>({...old,[row.index]:e.target.value}))}>
+                  <option value="">Automatique (Salaire si revenu attendu, sinon Autre)</option>
+                  {BANK_INCOME_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}
+                </select></label>}
+              <button type="button" className="primary" disabled={busy||(row.type==="expense"&&!effectiveCategory(row))||!effectiveDescription(row).trim()}
+                onClick={()=>void addRow(row)}>{busy?"Ajout…":"Ajouter cette opération"}</button>
+            </div>}
           </div>;
         })}
       </div>
       {visible<visibleRows.length&&<button className="secondary" type="button" onClick={()=>setVisible(v=>v+100)}>Afficher 100 lignes supplémentaires</button>}
-      <div className="wimm-bank-confirm">
-        <h3>3. Ajouter les opérations manquantes</h3>
-        {links.length>0 && <p className="muted">{links.length} correspondance(s) confirmée(s) seront mémorisées : ces lignes ne seront plus proposées aux prochaines synchronisations.</p>}
-        <strong>{selected.length} sélectionnée(s) · {money(selection.filter(r=>r.type==="expense").reduce((n,r)=>n+r.amount,0))} de dépenses</strong>
-        {selected.length>0 && <div className="wimm-bank-batch-category">
-          <label>Appliquer une catégorie aux dépenses sélectionnées
-            <select value={batchCategory} onChange={e=>setBatchCategory(e.target.value)}>
-              <option value="">Choisir une catégorie…</option>
-              {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-          <button className="secondary" type="button" disabled={busy||!batchCategory||!selection.some(r=>r.type==="expense")}
-            onClick={applyCategoryToSelection}>Appliquer</button>
-        </div>}
-        {unmatchedExpenses>0 && <p className="wimm-bank-category-alert" role="status">{unmatchedExpenses} dépense(s) sans catégorie. Utilise l’attribution groupée ou choisis la catégorie sur chaque ligne.</p>}
-        <label><input type="checkbox" checked={confirm} disabled={(!selection.length&&!links.length)||busy||unmatchedExpenses>0} onChange={e=>setConfirm(e.target.checked)}/>
-          J’ai vérifié les virements, les doublons et les catégories. Je confirme l’ajout des opérations sélectionnées.</label>
-        <button className="primary" type="button" disabled={!confirm||(!selection.length&&!links.length)||busy||unmatchedExpenses>0} onClick={()=>void importRows()}>
-          {busy?"Import en cours…":!selected.length&&links.length?"Mémoriser "+links.length+" correspondance(s)":"Importer "+selected.length+" opération(s)"+(links.length?" et mémoriser "+links.length+" correspondance(s)":"")}
-        </button>
-      </div>
     </section>}
   </div>;
 }
