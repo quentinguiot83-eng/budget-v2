@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBankCsv, guessBankMapping, convertBankRows, reconcileBankRows, findBankDuplicateCandidates, readBankAmount } from "./bankImport";
+import { parseBankCsv, guessBankMapping, convertBankRows, reconcileBankRows, findBankDuplicateCandidates, readBankAmount, applyBankLinks, type BankRow } from "./bankImport";
 import { emptyState, today, type Tx } from "./engine";
 const csv = "Date;Libellé;Montant\n12/10/2026;\"CARREFOUR;MARSEILLE\";-42,80\n11/10/2026;Virement reçu;+75,00";
 test("CSV with quoted semicolons, French decimals and header suggestions",()=>{
@@ -115,4 +115,25 @@ test("duplicate suggestions are read-only and ignore amounts more than two days 
   assert.deepEqual(findBankDuplicateCandidates(row,tx,"current").map(x=>x.transaction.id),["near"]);
   assert.equal(JSON.stringify(tx),snapshot);
   assert.deepEqual(findBankDuplicateCandidates(row,tx,"different account"),[]);
+});
+
+test("correspondance confirmée : la ligne bancaire n'est plus reproposée aux synchros suivantes", () => {
+  const rows: BankRow[] = [
+    { index: 0, date: "2026-12-12", description: "CB BOULANGERIE", type: "expense", amount: 1800 },
+    { index: 1, date: "2026-12-13", description: "CB ESSENCE", type: "expense", amount: 6000 },
+  ];
+  const manual = { id: "m1", date: "2026-12-11", type: "expense", amount: 1800, description: "Pain", account: "acc", category: "food" } as Tx;
+  const other = { id: "m2", date: "2026-12-13", type: "expense", amount: 5900, description: "Plein", account: "acc", category: "car" } as Tx;
+  const transactions = [manual, other];
+  const before = reconcileBankRows(rows, transactions, "acc");
+  assert.deepEqual(before.map(r => r.status), ["possible", "new"]);
+  assert.equal(applyBankLinks(transactions, rows, "acc", [{ transactionId: "m1", key: before[0].key }]), 1);
+  assert.equal(manual.bankImportKey, before[0].key);
+  assert.equal(manual.amount, 1800, "montant inchangé");
+  assert.deepEqual(reconcileBankRows(rows, transactions, "acc").map(r => r.status), ["matched", "new"]);
+  // Synchro suivante : même ligne, déjà mémorisée → refusée si on la relie encore.
+  assert.throws(() => applyBankLinks(transactions, rows, "acc", [{ transactionId: "m1", key: before[0].key }]), /plus valable/);
+  assert.throws(() => applyBankLinks(transactions, rows, "acc", [{ transactionId: "m2", key: before[1].key }]), /ne correspond plus/);
+  const keyed = { ...other, id: "m3", amount: 6000, bankImportKey: "csv:autre" } as Tx;
+  assert.throws(() => applyBankLinks([...transactions, keyed], rows, "acc", [{ transactionId: "m3", key: before[1].key }]), /déjà rapprochée/);
 });
