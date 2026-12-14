@@ -118,6 +118,7 @@ export function createProjectActions(ctx: WimmCore & BaseActions & AccountAction
         ...(accounts.length ? [
           choice("account", "Financé par", accounts, project?.account || defaultTripAccount(s) || accounts[0][0]),
         ] : []),
+        ...linkField(project),
       ],
       async (v) => {
         if (v.end < v.start)
@@ -147,6 +148,8 @@ export function createProjectActions(ctx: WimmCore & BaseActions & AccountAction
             id: projectId, name: entry.name, type: "Voyage", date: entry.start, amount: entry.budget,
             account: v.account || "", active: !!v.account, settled: false, plan: false,
           };
+          p.linkedPlan = readLink(v);
+          if (!p.linkedPlan) delete p.linkedPlan;
           // Voyage simplifié : seulement le compte qui le finance (pas de montant « de côté » à saisir).
           if (v.account) { p.account = v.account; p.active = old ? old.active : true; }
           d.projects = old ? d.projects.map((x) => (x.id === projectId ? p : x)) : [...d.projects, p];
