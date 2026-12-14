@@ -4,6 +4,7 @@ import { today, money, type State, type Tx } from "./engine";
 import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, parseBankCsv, reconcileBankRows,
   MAX_BANK_CSV_BYTES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankRow, type ReconciledRow } from "./bankImport";
 import { isLikelyBankTransfer, suggestedBulkMatches, suggestStatementCategories } from "./bankReview";
+import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
 import { bankCall, takeBankAutosync, useBankStatus, type BankSyncResult } from "./bankConnection";
 import "./bankReconciliation.css";
 
@@ -39,6 +40,13 @@ export default function BankReconciliation({state,onImport}:Props){
   const [synced,setSynced]=useState<BankSyncResult|null>(null);
   const [syncAccount,setSyncAccount]=useState("");
   const [syncing,setSyncing]=useState(false);
+  const [period,setPeriod]=useState<BankSyncPeriod>(()=>{
+    try{ const v=localStorage.getItem("wimm-bank-period"); return v==="day"||v==="week"?v:"month"; }catch{ return "month"; }
+  });
+  function choosePeriod(next:BankSyncPeriod){
+    setPeriod(next);
+    try{ localStorage.setItem("wimm-bank-period",next); }catch{ /* préférence facultative */ }
+  }
   const accountStart=accounts.find(a=>a.id===account)?.date||today();
   const matched=useMemo(()=>reconcileBankRows(rows,state.transactions,account),[rows,state.transactions,account]);
   const matchedCount=matched.filter(r=>r.status==="matched").length;
@@ -90,11 +98,12 @@ export default function BankReconciliation({state,onImport}:Props){
     setRows(source?.rows||[]);
     if(!source?.rows.length)setMessage("Aucune opération comptabilisée à afficher depuis le "+result.from.split("-").reverse().join("/")+".");
   }
-  async function syncBank(){
+  async function syncBank(chosen:BankSyncPeriod=period){
     if(syncing)return;
     setError("");setMessage("");setSyncing(true);
     try{
-      const result=await bankCall<BankSyncResult>("sync",{scope:"household",from:accountStart});
+      const start=bankSyncPeriodStart(chosen,today());
+      const result=await bankCall<BankSyncResult>("sync",{scope:"household",from:start>accountStart?start:accountStart});
       setSynced(result);showSynced(result,syncAccount);
     }catch(e){setError(e instanceof Error?e.message:"Synchronisation impossible.");}
     finally{setSyncing(false);}
@@ -204,6 +213,9 @@ export default function BankReconciliation({state,onImport}:Props){
         <label>Compte à rapprocher<select value={account} onChange={e=>{setAccount(e.target.value);setTable(null);setFileName("");resetPreview();setSynced(null);setMessage("");setError("");}}>
           {accounts.map(a=><option value={a.id} key={a.id}>{a.name}</option>)}
         </select></label>
+        {linked&&<label>Période<select value={period} disabled={syncing||busy} onChange={e=>choosePeriod(e.target.value as BankSyncPeriod)}>
+          {BANK_SYNC_PERIODS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}
+        </select></label>}
         {linked&&<button type="button" className="primary" disabled={!canSync||syncing||busy} onClick={()=>void syncBank()}>
           <RefreshCw size={17}/> {syncing?"Synchronisation…":"Synchroniser "+linked.aspsp}</button>}
         <label className="wimm-bank-file"><UploadCloud size={18}/> Choisir un relevé CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={e=>void openFile(e)}/></label>

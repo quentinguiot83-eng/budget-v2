@@ -66,6 +66,19 @@ export function enableBankingRows(list: EnableBankingTransaction[], until: strin
   return rows;
 }
 
+export type BankSyncPeriod = "day" | "week" | "month";
+export const BANK_SYNC_PERIODS: { id: BankSyncPeriod; label: string }[] = [
+  { id: "day", label: "Aujourd’hui" }, { id: "week", label: "Cette semaine" }, { id: "month", label: "Ce mois-ci" },
+];
+/** Premier jour de la période choisie : aujourd'hui, lundi de la semaine en cours ou 1er du mois. */
+export function bankSyncPeriodStart(period: BankSyncPeriod, todayIso: string): string {
+  if (period === "day") return todayIso;
+  if (period === "month") return todayIso.slice(0, 8) + "01";
+  const d = new Date(todayIso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  return d.toISOString().slice(0, 10);
+}
+
 /** Date de début de synchronisation : 90 jours en arrière, sans dépasser l'ouverture du compte. */
 export function bankSyncFrom(todayIso: string, accountStart?: string, days = 90): string {
   const d = new Date(todayIso + "T00:00:00Z");

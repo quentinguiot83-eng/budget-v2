@@ -180,7 +180,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         continuation = data.continuation_key || "";
         if (!continuation || all.length > 5000) break;
       }
-      result.push({ uid: account.uid, name: account.name, rows: enableBankingRows(all, todayIso).slice(0, 2500) });
+      result.push({ uid: account.uid, name: account.name, rows: enableBankingRows(all, todayIso).filter(r => r.date >= from).slice(0, 2500) });
     }
     return respond(200, { aspsp: connection.aspsp, from, accounts: result });
   } catch {

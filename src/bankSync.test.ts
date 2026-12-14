@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bankSyncFrom, enableBankingCents, enableBankingRows } from "./bankSync.ts";
+import { bankSyncFrom, bankSyncPeriodStart, enableBankingCents, enableBankingRows } from "./bankSync.ts";
 import { reconcileBankRows } from "./bankImport.ts";
 import type { Tx } from "./engine.ts";
 
@@ -47,4 +47,12 @@ test("Enable Banking : une synchro déjà importée ou saisie à la main n'est p
 test("Enable Banking : la synchro remonte 90 jours sans dépasser l'ouverture du compte", () => {
   assert.equal(bankSyncFrom("2026-12-14"), "2026-09-15");
   assert.equal(bankSyncFrom("2026-12-14", "2026-11-01"), "2026-11-01");
+});
+
+test("Enable Banking : période de synchro au choix (jour, semaine en cours, mois en cours)", () => {
+  assert.equal(bankSyncPeriodStart("day", "2026-12-14"), "2026-12-14");
+  assert.equal(bankSyncPeriodStart("week", "2026-12-14"), "2026-12-14", "lundi");
+  assert.equal(bankSyncPeriodStart("week", "2026-12-13"), "2026-12-07", "dimanche → lundi précédent");
+  assert.equal(bankSyncPeriodStart("week", "2026-12-17"), "2026-12-14");
+  assert.equal(bankSyncPeriodStart("month", "2026-12-14"), "2026-12-01");
 });
