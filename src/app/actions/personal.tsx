@@ -5,6 +5,8 @@ import type { InlineChoiceCreator, QuickCategoryDraft } from "../../InlineCatego
 import { type PersonalTransaction, personalCashBalance, personalInstallmentRule, personalBalance, type PersonalRule, type PersonalDue, type PersonalBudget, type PersonalState } from "../../personal";
 import { Pencil, Trash2 } from "lucide-react";
 import { field, choice, toggle, amountField } from "../shared";
+import { ignoreBankRows, restoreBankRows, type BankRow, type ReconciledRow } from "../../bankImport";
+import { applyPersonalBankReview, PERSONAL_BANK_ACCOUNT, type PersonalBankDraft, type PersonalBankLink } from "../../personalBankSync";
 import type { WimmCore } from "../useWimmApp";
 import type { BaseActions } from "./base";
 import type { AccountActions } from "./accounts";
@@ -1445,7 +1447,24 @@ export function createPersonalActions(ctx: WimmCore & BaseActions & AccountActio
     </>);
   }
 
+  /** Synchro bancaire du compte perso : seules les lignes validées entrent dans Wimm. */
+  async function importPersonalBank(rows: BankRow[], drafts: PersonalBankDraft[], links: PersonalBankLink[]) {
+    if (!personalOwnerId) throw Error("Compte personnel indisponible.");
+    if ((!drafts.length && !links.length) || drafts.length > 2500 || links.length > 2500) throw Error("Sélection bancaire invalide.");
+    await changePersonal(d => { applyPersonalBankReview(d, s, personalOwnerId, rows, drafts, links, uid); },
+      "Synchro perso : " + drafts.length + " opération(s)" + (links.length ? ", " + links.length + " correspondance(s) mémorisée(s)" : ""));
+  }
+  async function ignorePersonalBankLines(rows: ReconciledRow[]) {
+    if (!rows.length || rows.length > 500) throw Error("Sélection bancaire invalide.");
+    await changePersonal(d => { ignoreBankRows(d, rows, PERSONAL_BANK_ACCOUNT); }, "Synchro perso : " + rows.length + " ligne(s) ignorée(s)");
+  }
+  async function restorePersonalBankLines(keys: string[]) {
+    if (!keys.length) return;
+    await changePersonal(d => { restoreBankRows(d, keys); }, "Synchro perso : " + keys.length + " ligne(s) rétablie(s)");
+  }
+
   return {
+    importPersonalBank, ignorePersonalBankLines, restorePersonalBankLines,
     personalCategoryCreator, editPersonalAccount, personalCategoryChoices, personalExpense,
     editPersonalHistoryTransaction, addPersonalMoney, editPersonalCash,
     editPersonalRule, payPersonalDue, editPersonalBudget, personalAdvance,

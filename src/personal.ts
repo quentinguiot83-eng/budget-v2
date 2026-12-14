@@ -1,4 +1,5 @@
 import {
+  type BankIgnoredRow,
   type State,
   dateAt,
   month,
@@ -28,6 +29,8 @@ export type PersonalTransaction = {
 
   // Catégorie / budget mensuel perso.
   budgetId?: string;
+  /** Ligne du relevé bancaire d'où vient l'opération (synchro Revolut…). */
+  bankImportKey?: string;
 };
 
 export type PersonalRule = {
@@ -67,6 +70,11 @@ export type PersonalState = {
   // Optionnel pour rester compatible avec les comptes
   // privés créés avant l'ajout des budgets perso.
   budgets?: PersonalBudget[];
+
+  /** Lignes bancaires reconnues comme une opération déjà présente (perso ou virement du foyer). */
+  bankLinked?: { key: string; transactionId: string }[];
+  /** Lignes bancaires ignorées volontairement, réversibles. */
+  bankIgnored?: BankIgnoredRow[];
 };
 
 /**
@@ -414,6 +422,15 @@ export function validatePersonal(
     throw Error(
       "Échéancier personnel en double.",
     );
+
+  const bankKeys = [
+    ...p.transactions.map((t) => t.bankImportKey).filter((k): k is string => !!k),
+    ...(p.bankLinked ?? []).map((l) => l.key),
+  ];
+  if (bankKeys.some((k) => typeof k !== "string" || !k || k.length > 450) || new Set(bankKeys).size !== bankKeys.length)
+    throw Error("Opération bancaire perso en double.");
+  if ((p.bankIgnored ?? []).length > 3000 || new Set((p.bankIgnored ?? []).map((i) => i.key)).size !== (p.bankIgnored ?? []).length)
+    throw Error("Lignes bancaires ignorées invalides.");
 
   const dueKeys = p.transactions
     .map((t) => t.dueKey)

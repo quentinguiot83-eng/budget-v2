@@ -1,4 +1,4 @@
-import type { BankIgnoredRow, State, Tx } from "./engine";
+import type { BankIgnoredRow, Tx } from "./engine";
 
 /** Parse a bank export entirely in the browser; never upload the source CSV. */
 export type CsvTable = { columns: string[]; rows: string[][] };
@@ -228,11 +228,11 @@ export function applyBankLinks(transactions: Tx[], rows: BankRow[], account: str
 }
 
 /** Clés ignorées pour un compte. */
-export function ignoredBankKeys(s: Pick<State,"bankIgnored">, account: string): Set<string> {
+export function ignoredBankKeys(s: { bankIgnored?: BankIgnoredRow[] }, account: string): Set<string> {
   return new Set((s.bankIgnored || []).filter(i => i.account === account).map(i => i.key));
 }
 /** Ignore des lignes du relevé (réversible) : aucune opération n'est créée ni modifiée. */
-export function ignoreBankRows(s: State, rows: Pick<ReconciledRow,"key"|"date"|"type"|"amount"|"description">[], account: string): number {
+export function ignoreBankRows(s: { bankIgnored?: BankIgnoredRow[] }, rows: Pick<ReconciledRow,"key"|"date"|"type"|"amount"|"description">[], account: string): number {
   const list = s.bankIgnored || [];
   const known = new Set(list.map(i => i.key));
   const added: BankIgnoredRow[] = rows.filter(r => !known.has(r.key)).map(r => ({
@@ -243,7 +243,7 @@ export function ignoreBankRows(s: State, rows: Pick<ReconciledRow,"key"|"date"|"
   return added.length;
 }
 /** Rétablit des lignes ignorées par erreur : elles seront de nouveau proposées. */
-export function restoreBankRows(s: State, keys: string[]): number {
+export function restoreBankRows(s: { bankIgnored?: BankIgnoredRow[] }, keys: string[]): number {
   const before = (s.bankIgnored || []).length;
   const drop = new Set(keys);
   s.bankIgnored = (s.bankIgnored || []).filter(i => !drop.has(i.key));
