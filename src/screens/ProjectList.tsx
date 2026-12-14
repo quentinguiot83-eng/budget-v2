@@ -33,7 +33,8 @@ export default function ProjectList({ view }: { view: WimmView }) {
   const open = s.projects.filter((p) => !p.plan && !p.settled).sort((a, b) => a.date.localeCompare(b.date));
   const done = s.projects.filter((p) => !p.plan && p.settled).sort((a, b) => b.date.localeCompare(a.date));
   const goals = new Map(open.map((p) => [p.id, projectGoal(s, p)]));
-  const savingNow = open.filter((p) => { const t = tripOf(s, p); return !t || tripPhase(t) === "before"; });
+  // Les voyages se suivent par leur budget : seuls les autres projets comptent dans « mis de côté ».
+  const savingNow = open.filter((p) => !tripOf(s, p));
   const totalSaved = savingNow.reduce((n, p) => n + goals.get(p.id)!.saved, 0);
 
   // « · Vol, Hôtel » : les premières réservations déjà payées.
@@ -139,9 +140,12 @@ export default function ProjectList({ view }: { view: WimmView }) {
     const expenses = s.transactions.filter((x) => x.trip === t.id && x.type === "expense");
     const spent = expenses.reduce((n, x) => n + x.amount, 0);
     const left = t.budget - spent;
-    const during = tripPhase(t) === "during";
+    const phase = tripPhase(t);
+    const during = phase === "during";
     const total = days(t.start, t.end) + 1;
-    const chip = during ? "En cours · jour " + (days(t.start, today()) + 1) + " sur " + total : "Terminé · à clôturer";
+    const chip = phase === "before" ? departure(days(today(), t.start))
+      : during ? "En cours · jour " + (days(t.start, today()) + 1) + " sur " + total : "Terminé · à clôturer";
+    const account = s.accounts.find((a) => a.id === p.account);
     const cats = t.categories.filter((c) => !c.archived).slice(0, 3);
     return (
       <section className="ws-card ws-project has-cover" key={p.id} aria-label={"Voyage " + p.name}>
@@ -150,7 +154,7 @@ export default function ProjectList({ view }: { view: WimmView }) {
         <span className="ws-muted" style={{ marginTop: 8 }}>{left < 0 ? "Budget dépassé de" : "Reste à dépenser"}</span>
         <span className={"ws-key" + (left < 0 ? " ws-negative" : "")}>{money(Math.abs(left))}</span>
         <span className={"ws-progress" + (spent > t.budget && t.budget > 0 ? " is-over" : "")} aria-hidden="true"><span style={{ width: percent(spent, t.budget) + "%" }}/></span>
-        <span className="ws-muted">{money(spent)} dépensés sur {money(t.budget)}</span>
+        <span className="ws-muted">{money(spent)} dépensés sur {money(t.budget)}{account ? " · financé par " + account.name : ""}</span>
         {cats.length > 0 && <div className="ws-project-cats">
           {cats.map((c) => {
             const paid = expenses.filter((x) => x.tripCategory === c.id).reduce((n, x) => n + x.amount, 0);
@@ -163,7 +167,7 @@ export default function ProjectList({ view }: { view: WimmView }) {
           })}
         </div>}
         <div className="ws-project-actions">
-          {during && <button type="button" className="ws-pill is-solid" onClick={() => operation("expense", t)}>Ajouter une dépense</button>}
+          {phase !== "after" && <button type="button" className="ws-pill is-solid" onClick={() => operation("expense", t)}>Ajouter une dépense</button>}
           <button type="button" className="ws-link" onClick={() => openTrip(t)}>Voir le voyage <ChevronRight size={16} aria-hidden="true"/></button>
         </div>
       </section>
@@ -172,7 +176,7 @@ export default function ProjectList({ view }: { view: WimmView }) {
 
   const card = (p: Project) => {
     const t = tripOf(s, p);
-    return t && tripPhase(t) !== "before" ? tripCard(p, t) : goalCard(p, t);
+    return t ? tripCard(p, t) : goalCard(p);
   };
 
   return (
