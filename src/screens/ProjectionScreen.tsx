@@ -4,7 +4,7 @@ import { projectionMoney } from "../projectionMoney";
 import ProjectionPageStyles from "../ProjectionPageStyles";
 import SwipeActions from "../SwipeActions";
 import { BlockInfo } from "../ui";
-import { AlertTriangle, Plus, Pencil, Trash2, Target, CalendarDays, ChevronRight, SlidersHorizontal, Info } from "lucide-react";
+import { AlertTriangle, Plus, Pencil, Trash2, Target, CalendarDays, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { Suspense } from "react";
 import { LazyProjectionInteractive } from "../app/shared";
 import type { WimmView } from "../app/buildView";
@@ -13,14 +13,14 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
   // Projets à venir : hypothèses, et projets concrets non rattachés à une hypothèse.
   const upcoming = (p: { date: string; settled: boolean }) => !p.settled && p.date >= today();
   const {
-    calc, editProject, editPlan, deletePlan, finalProjection, projectionAccount, projectionData, s,
-    setYears, totals, years,
+    editProject, editPlan, deletePlan, finalProjection, navigate, projectionData, s,
+    setSettingsCategory, setSettingsDetail, setYears, totals, years,
   } = view;
   const simulated = s.projects
     .filter((p) => upcoming(linkedConcrete(s, p) ?? p) && (p.plan || !p.linkedPlan))
     .sort((a, b) => a.date.localeCompare(b.date));
   const horizon = finalProjection ? monthLabel(finalProjection.date) : "";
-  // Placements réglables : part du revenu épargnée et rendement, compte par compte.
+  // Répartition de l'épargne, reprise du Patrimoine (lecture seule ici).
   const placements = s.accounts.filter((a) => !["current", "personal"].includes(a.group) && !a.archived);
   const plan = monthlyPlan(s, month());
   return (
@@ -36,7 +36,7 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
 
       <section className="ws-card ws-hero" data-tour="projection-total" aria-label="Patrimoine estimé">
         <span className="ws-head-title">
-          <span className="ws-muted">Patrimoine hors voyage{horizon ? " · " + horizon : ""}</span>
+          <span className="ws-muted">Patrimoine estimé{horizon ? " jusqu’à " + horizon : ""}</span>
           <BlockInfo title="Comprendre les projections">
           <p>
             Départ : soldes actuels. Simulation à partir du mois
@@ -64,11 +64,6 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
           </p>
 <p>Les déficits ne sont pas automatiquement retirés de tes comptes d’épargne.</p></BlockInfo>
         </span>
-        <span className="ws-key projection-main-amount">{finalProjection ? projectionMoney(finalProjection.current + finalProjection.wealth) : "—"}</span>
-        {finalProjection && <span className="ws-muted" data-tour="projection-split">
-          {projectionMoney(finalProjection.current + finalProjection.wealthNet)} après fiscalité
-          {finalProjection.travel > 0 ? " · " + projectionMoney(finalProjection.travel) + " d’épargne voyage en plus" : ""}
-        </span>}
         <div className="ws-projection-chart" data-tour="projection-chart">
           <Suspense fallback={<div className="chart-loading"/>}>
             <LazyProjectionInteractive points={projectionData}/>
@@ -180,22 +175,36 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
           <summary className="ws-row">
             <span className="ws-icon-tile" aria-hidden="true"><SlidersHorizontal size={20}/></span>
             <span className="ws-row-main"><span className="ws-row-title">Paramètres de simulation</span>
-              <span className="ws-row-sub">Épargne et rendement de chaque placement</span></span>
+              <span className="ws-row-sub">Revenus et répartition de l’épargne</span></span>
             <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
           </summary>
           <div className="ws-disclosure-body">
-            <div className="ws-row"><span className="ws-row-main"><span className="ws-row-title">Revenus mensuels</span>
-              <span className="ws-row-sub">Modifiables dans Réglages → Revenus</span></span><span className="ws-amount">{projectionMoney(s.income)}</span></div>
-            <div className="ws-row"><span className="ws-row-main"><span className="ws-row-title">Épargne prévue</span></span><span className="ws-amount">{projectionMoney(totals.capacity)} / mois</span></div>
+            <button type="button" className="ws-row" onClick={() => { navigate("settings"); setSettingsCategory("foyer"); setSettingsDetail("salaire"); window.scrollTo(0, 0); }}>
+              <span className="ws-row-main"><span className="ws-row-title">Revenus mensuels estimés</span>
+                <span className="ws-row-sub">Repris de Réglages → Revenus</span></span>
+              <span className="ws-amount">{projectionMoney(s.income)}</span>
+              <ChevronRight size={18} aria-hidden="true"/>
+            </button>
+            <button type="button" className="ws-row" onClick={() => {
+              navigate("wealth");
+              // Ouvre le bloc « Épargne du mois » du Patrimoine, où se règle la répartition.
+              setTimeout(() => {
+                const panel = document.querySelector<HTMLElement>("[data-tour=\"wealth-savings\"]");
+                if (panel instanceof HTMLDetailsElement) panel.open = true;
+                panel?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }, 300);
+            }}>
+              <span className="ws-row-main"><span className="ws-row-title">Répartition de la capacité d’épargne</span>
+                <span className="ws-row-sub">Reprise du Patrimoine · {projectionMoney(totals.capacity)} / mois</span></span>
+              <ChevronRight size={18} aria-hidden="true"/>
+            </button>
             {placements.map((a) => (
-              <button type="button" className="ws-row" key={a.id} onClick={() => projectionAccount(a)}>
+              <div className="ws-row" key={a.id}>
                 <span className="ws-row-main"><span className="ws-row-title">{a.name}</span>
-                  <span className="ws-row-sub">{a.allocation || 0} % de l’épargne · rendement {String(a.rate || 0).replace(".", ",")} %</span></span>
+                  <span className="ws-row-sub">{a.allocation || 0} % de l’épargne</span></span>
                 <span className="ws-amount">{projectionMoney(plan.amounts[a.id] || 0)} / mois</span>
-                <ChevronRight size={18} aria-hidden="true"/>
-              </button>
+              </div>
             ))}
-            <button type="button" className="ws-link" onClick={calc}><Info size={16} aria-hidden="true"/>Voir les calculs</button>
           </div>
         </details>
       </section>
