@@ -263,3 +263,10 @@ export function bankIncomeType(chosen: string | undefined, matchesExpectedIncome
   if (chosen && BANK_INCOME_TYPES.some(([v])=>v===chosen)) return chosen;
   return matchesExpectedIncome ? "Salaire" : "Autre";
 }
+
+/** Description saisie pour une ligne importée : obligatoire, 180 caractères au plus. */
+export function bankDraftDescription(description: unknown): string {
+  const clean = typeof description === "string" ? description.trim() : "";
+  if (!clean) throw Error("Indique une description pour chaque opération.");
+  return clean.slice(0, 180);
+}

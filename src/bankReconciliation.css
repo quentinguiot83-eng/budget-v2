@@ -131,3 +131,7 @@
  .wimm-bank-batch-category label,.wimm-bank-batch-category button{width:100%;flex:auto}
 }
 @media(prefers-reduced-motion:reduce){.wimm-bank-mapping-toggle svg{transition:none}}
+/* Ajout ligne par ligne : description, catégorie ou type, puis bouton. */
+.wimm-bank-row-edit{display:grid;gap:8px;justify-items:start}
+.wimm-bank-row-edit .wimm-bank-category{margin-left:0;width:100%}
+.wimm-bank-row-edit input,.wimm-bank-row-edit select{flex:1;min-width:0;max-width:420px}

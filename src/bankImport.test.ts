@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBankCsv, guessBankMapping, convertBankRows, reconcileBankRows, findBankDuplicateCandidates, readBankAmount, applyBankLinks, ignoreBankRows, ignoredBankKeys, restoreBankRows, bankIncomeType, BANK_INCOME_TYPES, type BankRow } from "./bankImport";
+import { parseBankCsv, guessBankMapping, convertBankRows, reconcileBankRows, findBankDuplicateCandidates, readBankAmount, applyBankLinks, ignoreBankRows, ignoredBankKeys, restoreBankRows, bankIncomeType, bankDraftDescription, BANK_INCOME_TYPES, type BankRow } from "./bankImport";
 import { emptyState, today, validate, type Tx } from "./engine";
 const csv = "Date;Libellé;Montant\n12/10/2026;\"CARREFOUR;MARSEILLE\";-42,80\n11/10/2026;Virement reçu;+75,00";
 test("CSV with quoted semicolons, French decimals and header suggestions",()=>{
@@ -168,4 +168,13 @@ test("rapprochement : le type de revenu choisi est respecté, sinon déduit",()=
   assert.equal(bankIncomeType(undefined,false),"Autre");
   assert.equal(bankIncomeType("Inconnu",false),"Autre");
   assert.deepEqual(BANK_INCOME_TYPES.map(([v])=>v),["Salaire","Prime","Remboursement","Vente","Autre"]);
+});
+
+test("rapprochement : description reformulée, la ligne reste reconnue par sa clé",()=>{
+  assert.equal(bankDraftDescription("  Mutuelle MGEN  "),"Mutuelle MGEN");
+  assert.equal(bankDraftDescription("x".repeat(200)).length,180);
+  assert.throws(()=>bankDraftDescription("   "));
+  const rows:BankRow[]=[{index:0,date:"2026-01-10",description:"VIR SEPA MGEN 0054803538",type:"income",amount:900}];
+  const tx:Tx[]=[{id:"t",date:"2026-01-10",description:"Mutuelle MGEN",type:"income",amount:900,account:"current",bankImportKey:reconcileBankRows(rows,[],"current")[0].key}];
+  assert.equal(reconcileBankRows(rows,tx,"current")[0].status,"matched");
 });

@@ -1,6 +1,6 @@
 // Opérations : saisie, favoris, import bancaire, échéances, salaire, crédits et détail des transactions.
 // Extrait de useWimmApp.tsx : fonctions recréées à chaque rendu, comme avant.
-import { type BankLink, type BankRow, type ReconciledRow, applyBankLinks, bankIncomeType, ignoreBankRows, restoreBankRows, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
+import { type BankLink, type BankRow, type ReconciledRow, applyBankLinks, bankDraftDescription, bankIncomeType, ignoreBankRows, restoreBankRows, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
 import type { BankDraft } from "../../BankReconciliation";
 import { revisePaymentPlan, removeCreditPlan } from "../../creditSchedules";
 import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, dues, matchDue, matchIncomeSource } from "../../engine";
@@ -62,8 +62,10 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
         used.add(key);
         const row=eligible.get(key)!;
         if(draft.date!==row.date||draft.amount!==row.amount||draft.type!==row.type||
-           draft.account!==accountId||draft.description!==row.description)
+           draft.account!==accountId)
           throw Error("Le contenu d’une ligne ne correspond plus au relevé.");
+        // La description peut être reformulée : la ligne reste reconnue par sa clé bancaire.
+        draft.description=bankDraftDescription(draft.description);
         if(draft.date<target.date||draft.date>today())throw Error("Opération en dehors de la période de ce compte.");
         if(draft.type==="expense" && !d.categories.some(c=>c.id===draft.category&&!c.archived))
           throw Error("Catégorie manquante ou archivée pour une dépense.");
