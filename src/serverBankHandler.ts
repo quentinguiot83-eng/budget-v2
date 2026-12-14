@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createHash, createHmac, createSign, randomUUID, timingSafeEqual } from "node:crypto";
-import { BANK_SYNC_SCOPES, bankSyncFrom, enableBankingRows, pickBankBalance, type BankSyncScope, type EnableBankingBalance, type EnableBankingTransaction } from "./bankSync.ts";
+import { BANK_SYNC_SCOPES, bankSyncFrom, enableBankingRows, isBankCardAccount, pickBankBalance, type BankSyncScope, type EnableBankingBalance, type EnableBankingTransaction } from "./bankSync.ts";
 
 /** Connexion bancaire en lecture seule via Enable Banking.
  * - Réservée aux comptes listés dans WIMM_BANK_OWNER_IDS (pas proposée aux autres foyers).
@@ -104,7 +104,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const data = await r.json().catch(() => ({}));
       return { ok: r.ok, status: r.status, data };
     };
-    const connections = async () => await db("budget_bank_connections", { p_user: userId }) as Connection[];
+    // Les cartes déjà enregistrées par une ancienne connexion sont masquées elles aussi.
+    const connections = async () => (await db("budget_bank_connections", { p_user: userId }) as Connection[])
+      .map(c => ({ ...c, accounts: c.accounts.filter(a => !isBankCardAccount({ name: a.name })) }));
     const pub = (c: Connection) => ({ scope: c.scope, aspsp: c.aspsp, validUntil: c.validUntil,
       expired: Date.parse(c.validUntil) <= Date.now(), accounts: c.accounts.map(a => ({ uid: a.uid, name: a.name, target: a.target || "" })) });
 
@@ -157,11 +159,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const state = readBankState(String(body.state || ""), key);
       if (!state || state.u !== userId) return respond(400, { error: "Lien de retour expiré. Recommence la connexion depuis Wimm." });
       const r = await eb("/sessions", { method: "POST", body: { code: String(body.code || "").slice(0, 500) } });
-      const session = r.data as { session_id?: string; access?: { valid_until?: string }; accounts?: { uid?: string; identification_hash?: string; details?: string; product?: string; name?: string; account_id?: { iban?: string } }[] };
+      const session = r.data as { session_id?: string; access?: { valid_until?: string }; accounts?: { uid?: string; identification_hash?: string; cash_account_type?: string; details?: string; product?: string; name?: string; account_id?: { iban?: string } }[] };
       if (!r.ok || !session.session_id) return respond(502, { error: "La banque n’a pas confirmé l’accès. Recommence la connexion." });
       // Une reconnexion garde l'association avec les comptes Wimm (même identifiant stable).
       const before = (await connections()).find(c => c.scope === state.s)?.accounts || [];
-      const accounts: Account[] = (session.accounts || []).filter(a => a.uid).slice(0, 20).map(a => {
+      const accounts: Account[] = (session.accounts || []).filter(a => a.uid && !isBankCardAccount(a)).slice(0, 20).map(a => {
         const hash = typeof a.identification_hash === "string" ? a.identification_hash.slice(0, 200) : undefined;
         const target = hash ? before.find(x => x.hash === hash)?.target : undefined;
         return { uid: a.uid!, name: accountName(a), ...(hash ? { hash } : {}), ...(target ? { target } : {}) };

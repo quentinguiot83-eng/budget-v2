@@ -129,3 +129,13 @@ export function bankSyncFrom(todayIso: string, accountStart?: string, days = 90)
   const from = d.toISOString().slice(0, 10);
   return accountStart && accountStart > from ? accountStart : from;
 }
+
+/**
+ * Cartes bancaires exposées comme des « comptes » (BoursoBank : immediat_debit,
+ * delayed_debit). Leurs opérations figurent déjà sur le compte courant : on les masque.
+ */
+export function isBankCardAccount(a: { cash_account_type?: string; product?: string; details?: string; name?: string; account_id?: { iban?: string } }): boolean {
+  if (String(a.cash_account_type || "").toUpperCase() === "CARD") return true;
+  if (a.account_id?.iban) return false;
+  return [a.product, a.details, a.name].some(v => /^(immediate?|delayed|deferred)[_ ]debit\b/i.test(String(v || "").trim()));
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bankBalanceGaps, bankSyncFrom, bankSyncPeriodStart, enableBankingCents, enableBankingRows, enableBankingSignedCents, pickBankBalance } from "./bankSync.ts";
+import { bankBalanceGaps, bankSyncFrom, bankSyncPeriodStart, enableBankingCents, enableBankingRows, enableBankingSignedCents, isBankCardAccount, pickBankBalance } from "./bankSync.ts";
 import { reconcileBankRows } from "./bankImport.ts";
 import type { Tx } from "./engine.ts";
 
@@ -106,4 +106,14 @@ test("Soldes bancaires : Wimm compare le compte courant suivi, et la partie banq
   assert.equal(wimmTargetBalance(s, ps, "u", "old"), undefined);
   // 200 € − 30 € retirés − 20 € par carte = 150 € en banque (les 10 € de café sont payés en espèces).
   assert.equal(wimmTargetBalance(s, ps, "u", "personal"), 15000);
+});
+
+test("cartes bancaires masquées, comptes courants conservés", () => {
+  assert.equal(isBankCardAccount({ cash_account_type: "CARD", product: "Visa" }), true);
+  assert.equal(isBankCardAccount({ product: "immediat_debit" }), true);
+  assert.equal(isBankCardAccount({ name: "delayed_debit" }), true);
+  assert.equal(isBankCardAccount({ name: "immediat_debit" }), true);
+  assert.equal(isBankCardAccount({ cash_account_type: "CACC", details: "CAV - BOURSOBANK", account_id: { iban: "FR7600000000000000000004445" } }), false);
+  assert.equal(isBankCardAccount({ name: "CAV - BOURSOBANK •••• 4445" }), false);
+  assert.equal(isBankCardAccount({ name: "Compte" }), false);
 });
