@@ -19,6 +19,7 @@ import { createBudgetActions } from "./actions/budget";
 import { createPersonalActions } from "./actions/personal";
 import { createProjectActions } from "./actions/projects";
 import { createTransactionActions } from "./actions/transactions";
+import { bankReturnPending } from "../bankConnection";
 
 const withDocTripProjects = (d: Doc | null) => {
   if (!d?.state) return d;
@@ -38,6 +39,8 @@ function useWimmCore() {
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [route, setRoute] = useState(() => {
+      // Retour de la banque après autorisation : Réglages → Connexion bancaire.
+      if (bankReturnPending) return "settings";
       if (sessionStorage.getItem("wimm-appearance-return") === "settings") {
         return "settings";
       }
@@ -71,8 +74,8 @@ function useWimmCore() {
     [journeyReplay, setJourneyReplay] = useState(false),
     [expandedPersonalBudgets, setExpandedPersonalBudgets] = useState<Record<string, boolean>>({}),
     [selectedPersonalBudget, setSelectedPersonalBudget] = useState<string | null>(null),
-    [settingsCategory, setSettingsCategory] = useState<string | null>(null),
-    [settingsDetail, setSettingsDetail] = useState<string | null>(null);
+    [settingsCategory, setSettingsCategory] = useState<string | null>(bankReturnPending ? "foyer" : null),
+    [settingsDetail, setSettingsDetail] = useState<string | null>(bankReturnPending ? "banque" : null);
 
   const quickAddButtonRef = useRef<HTMLButtonElement>(null);
   const desktopQuickAddButtonRef = useRef<HTMLButtonElement>(null);

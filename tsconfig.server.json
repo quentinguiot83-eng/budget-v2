@@ -22,6 +22,8 @@
     "src/serverPushHandler.ts",
     "src/pushAlerts.ts",
     "src/dailyTransactionReminder.ts",
-    "src/engine.ts"
+    "src/engine.ts",
+    "src/serverBankHandler.ts",
+    "src/bankSync.ts"
   ]
 }

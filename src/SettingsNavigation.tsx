@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { APP_VERSION_LABEL } from "./appVersion";
 import {
   Archive, Bell, BookOpen, CalendarDays, ChevronLeft, ChevronRight,
-  CircleHelp, Download, History, Info, LayoutGrid, LockKeyhole,
+  CircleHelp, Download, History, Info, Landmark, LayoutGrid, LockKeyhole,
   LogOut, Palette, RotateCcw, ShieldCheck, UserRound, Users,
 } from "lucide-react";
 
@@ -41,6 +41,7 @@ const groups: SettingsGroup[] = [
     items: [
       { id: "membres", title: "Membres du foyer", description: "Invitations et gestion du foyer", icon: Users },
       { id: "salaire", title: "Revenus", description: "Revenus habituels, mois financé et rappel", icon: CalendarDays },
+      { id: "banque", title: "Connexion bancaire", description: "Synchroniser tes comptes en lecture seule", icon: Landmark },
       { id: "archives", title: "Catégories archivées", description: "Consulter et supprimer les archives", icon: Archive },
     ],
   },
@@ -68,23 +69,26 @@ type Props = {
   displayName: string;
   householdName: string;
   membersCount: number;
+  /** La connexion bancaire n'apparaît que pour les comptes autorisés côté serveur. */
+  bankEnabled?: boolean;
   onCategory: (id: string) => void;
   onDetail: (id: string) => void;
   onBack: () => void;
 };
 
 export default function SettingsNavigation({
-  category, detail, displayName, householdName, membersCount,
+  category, detail, displayName, householdName, membersCount, bankEnabled,
   onCategory, onDetail, onBack,
 }: Props) {
-  const activeGroup = groups.find((group) => group.id === category);
+  const visibleGroups = groups.map((group) => ({ ...group, items: group.items.filter((item) => item.id !== "banque" || bankEnabled) }));
+  const activeGroup = visibleGroups.find((group) => group.id === category);
   const activeItem = activeGroup?.items.find((item) => item.id === detail);
 
   if (!activeGroup) {
     return (
       <div className="wimm-settings-nav" aria-label="Catégories de réglages">
         <div className="wimm-settings-menu">
-          {groups.map((group) => {
+          {visibleGroups.map((group) => {
             const Icon = group.icon;
             return (
               <button type="button" className="wimm-settings-entry" key={group.id}
