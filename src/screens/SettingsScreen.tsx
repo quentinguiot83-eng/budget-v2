@@ -6,6 +6,8 @@ import DataProtectionPanel from "../DataProtectionPanel";
 import DataProtectionStyles from "../DataProtectionStyles";
 import { month, monthLabel, emptyState, incomeSourceReceived } from "../engine";
 import PhoneNotifications from "../PhoneNotifications";
+import BankConnections from "../BankConnections";
+import { bankReturnPending, useBankStatus } from "../bankConnection";
 import RecurringIncomeManager from "../RecurringIncomeManager";
 import SettingsNavigation from "../SettingsNavigation";
 import { BlockInfo, Row } from "../ui";
@@ -23,6 +25,7 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
     setSettingsCategory, setSettingsDetail, replayTour, settingsCategory, settingsDetail, showError,
   } = view;
   const hasIncomeSources = (s.incomeSources?.length ?? 0) > 0;
+  const bank = useBankStatus();
   return (
     <div className="settings-v2">
       <SettingsNavigation
@@ -31,6 +34,7 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
         displayName={displayName}
         householdName={doc.household.name}
         membersCount={doc.members.length}
+        bankEnabled={bank.enabled || bankReturnPending}
         onCategory={(id) => { setSettingsCategory(id); setSettingsDetail(null); window.scrollTo(0, 0); }}
         onDetail={(id) => { setSettingsDetail(id); window.scrollTo(0, 0); }}
         onBack={() => {
@@ -39,6 +43,7 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
           window.scrollTo(0, 0);
         }}
       />
+      {settingsDetail === "banque" && <BankConnections />}
       {settingsDetail === "notifications" && (
 !demoEnabled ? (
   <div data-tour="phone-notifications"><PhoneNotifications state={s} /></div>

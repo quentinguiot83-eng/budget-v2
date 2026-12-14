@@ -2,7 +2,8 @@ import { Suspense, useState } from "react";
 import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth } from "../engine";
 import FirstSteps from "../FirstSteps";
 import { Row, Progress } from "../ui";
-import { Info, ChevronRight, ChevronDown, Coins, CalendarDays, Bell, Wallet } from "lucide-react";
+import { Info, ChevronRight, ChevronDown, Coins, CalendarDays, Bell, Wallet, RefreshCw } from "lucide-react";
+import { requestBankAutosync, useBankStatus } from "../bankConnection";
 import type { WimmView } from "../app/buildView";
 import { LazyMonthBalanceChart } from "../app/shared";
 
@@ -22,6 +23,8 @@ export default function HomeScreen({ view }: { view: WimmView }) {
   } = view;
 
   const [chartOpen, setChartOpen] = useState(false);
+  // Synchro bancaire facultative : visible seulement si une banque est connectée au foyer.
+  const bankLink = useBankStatus().connections.find(c => c.scope === "household");
   const lowestPoint = monthBalancePoints.reduce(
     (min, p) => p.balance < min.balance ? p : min, monthBalancePoints[0],
   );
@@ -55,6 +58,11 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           </span>
           <span className={`ws-key${currentBalance < 0 ? " ws-negative" : ""}`}>{money(currentBalance)}</span>
           <span className="ws-muted">Solde actuel · {dateLabel(today())}</span>
+          {bankLink && (
+            <button type="button" className="ws-pill" style={{ justifySelf: "start", alignSelf: "flex-start" }} onClick={() => { if (!bankLink.expired) requestBankAutosync(); navigate("bank"); }}>
+              <RefreshCw size={15} aria-hidden="true"/> {bankLink.expired ? "Reconnecter " + bankLink.aspsp : "Synchroniser " + bankLink.aspsp}
+            </button>
+          )}
           {homeMonthSections.showInteractiveDashboard && (
             <div className="ws-hero-figures" data-tour="home-available">
               <button type="button" data-tour="home-income" onClick={() => { navigate("transactions"); setTxFilter("income"); }}

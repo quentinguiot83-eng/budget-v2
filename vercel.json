@@ -37,6 +37,9 @@
     },
     "api/push-test.ts": {
       "maxDuration": 60
+    },
+    "api/bank.ts": {
+      "maxDuration": 60
     }
   }
 }

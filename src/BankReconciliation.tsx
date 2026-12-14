@@ -1,9 +1,10 @@
-import { useMemo, useState, type ChangeEvent } from "react";
-import { AlertCircle, ArrowLeftRight, CheckCircle2, ChevronDown, FileSpreadsheet, UploadCloud } from "lucide-react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { AlertCircle, ArrowLeftRight, CheckCircle2, ChevronDown, FileSpreadsheet, RefreshCw, UploadCloud } from "lucide-react";
 import { today, money, type State, type Tx } from "./engine";
 import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, parseBankCsv, reconcileBankRows,
   MAX_BANK_CSV_BYTES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankRow, type ReconciledRow } from "./bankImport";
 import { isLikelyBankTransfer, suggestedBulkMatches, suggestStatementCategories } from "./bankReview";
+import { bankCall, takeBankAutosync, useBankStatus, type BankSyncResult } from "./bankConnection";
 import "./bankReconciliation.css";
 
 export type BankDraft = Pick<Tx,"date"|"type"|"amount"|"description"|"account"|"category"|"incomeType"|"bankImportKey">;
@@ -33,6 +34,11 @@ export default function BankReconciliation({state,onImport}:Props){
   const [reviewTab,setReviewTab]=useState<"todo"|"new"|"possible"|"matched"|"all">("todo");
   const [mappingOpen,setMappingOpen]=useState(false);
   const [batchCategory,setBatchCategory]=useState("");
+  const bank=useBankStatus();
+  const linked=bank.connections.find(c=>c.scope==="household");
+  const [synced,setSynced]=useState<BankSyncResult|null>(null);
+  const [syncAccount,setSyncAccount]=useState("");
+  const [syncing,setSyncing]=useState(false);
   const accountStart=accounts.find(a=>a.id===account)?.date||today();
   const matched=useMemo(()=>reconcileBankRows(rows,state.transactions,account),[rows,state.transactions,account]);
   const matchedCount=matched.filter(r=>r.status==="matched").length;
@@ -76,10 +82,29 @@ export default function BankReconciliation({state,onImport}:Props){
     setDuplicateChoices({});setExpandedCandidates([]);setConfirm(false);setVisible(100);
     setReviewTab("todo");setBatchCategory("");
   }
+  /** Les lignes synchronisées suivent exactement le même contrôle qu'un relevé CSV. */
+  function showSynced(result:BankSyncResult,uid:string){
+    const source=result.accounts.find(a=>a.uid===uid)||result.accounts[0];
+    setTable(null);resetPreview();setSyncAccount(source?.uid||"");
+    setFileName(source?result.aspsp+" · "+source.name:"");
+    setRows(source?.rows||[]);
+    if(!source?.rows.length)setMessage("Aucune opération comptabilisée à afficher depuis le "+result.from.split("-").reverse().join("/")+".");
+  }
+  async function syncBank(){
+    if(syncing)return;
+    setError("");setMessage("");setSyncing(true);
+    try{
+      const result=await bankCall<BankSyncResult>("sync",{scope:"household",from:accountStart});
+      setSynced(result);showSynced(result,syncAccount);
+    }catch(e){setError(e instanceof Error?e.message:"Synchronisation impossible.");}
+    finally{setSyncing(false);}
+  }
+  const canSync=!!linked&&!linked.expired;
+  useEffect(()=>{ if(canSync&&takeBankAutosync())void syncBank(); },[canSync]); // eslint-disable-line react-hooks/exhaustive-deps
   async function openFile(e:ChangeEvent<HTMLInputElement>){
     const file=e.target.files?.[0];e.currentTarget.value="";
     if(!file)return;
-    setError("");setMessage("");setTable(null);resetPreview();setFileName("");
+    setError("");setMessage("");setTable(null);resetPreview();setFileName("");setSynced(null);
     try{
       if(file.size>MAX_BANK_CSV_BYTES)throw Error("Fichier CSV trop volumineux (4 Mo maximum).");
       const next=parseBankCsv(await file.text());
@@ -174,13 +199,25 @@ export default function BankReconciliation({state,onImport}:Props){
   return <div className="wimm-bank-reconcile">
     <section className="card">
       <div className="section-head"><div className="block-title"><h2><ArrowLeftRight size={19}/> Rapprochement bancaire</h2></div></div>
-      <p className="muted">1. Choisis ton compte et un relevé CSV : Wimm identifie les opérations déjà enregistrées, puis te propose seulement celles qui manquent.</p>
+      <p className="muted">1. Choisis ton compte et {linked?"synchronise ta banque ou choisis":"choisis"} un relevé CSV : Wimm identifie les opérations déjà enregistrées, puis te propose seulement celles qui manquent.</p>
       <div className="wimm-bank-toolbar">
-        <label>Compte à rapprocher<select value={account} onChange={e=>{setAccount(e.target.value);setTable(null);setFileName("");resetPreview();setMessage("");setError("");}}>
+        <label>Compte à rapprocher<select value={account} onChange={e=>{setAccount(e.target.value);setTable(null);setFileName("");resetPreview();setSynced(null);setMessage("");setError("");}}>
           {accounts.map(a=><option value={a.id} key={a.id}>{a.name}</option>)}
         </select></label>
+        {linked&&<button type="button" className="primary" disabled={!canSync||syncing||busy} onClick={()=>void syncBank()}>
+          <RefreshCw size={17}/> {syncing?"Synchronisation…":"Synchroniser "+linked.aspsp}</button>}
         <label className="wimm-bank-file"><UploadCloud size={18}/> Choisir un relevé CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={e=>void openFile(e)}/></label>
       </div>
+      {linked?.expired&&<p className="muted">L’accès à {linked.aspsp} a expiré : reconnecte-la dans Réglages → Connexion bancaire.</p>}
+      {synced&&<div className="wimm-bank-mapping">
+        <div className="wimm-bank-file-summary">
+          <h3><RefreshCw size={17}/> {fileName} · {rows.length} opération(s) depuis le {synced.from.split("-").reverse().join("/")}</h3>
+          {rows.length>0 && <span className="wimm-bank-file-ready"><CheckCircle2 size={15}/> Analyse terminée</span>}
+        </div>
+        {synced.accounts.length>1&&<label>Compte bancaire<select value={syncAccount} onChange={e=>showSynced(synced,e.target.value)}>
+          {synced.accounts.map(a=><option key={a.uid} value={a.uid}>{a.name}</option>)}
+        </select></label>}
+      </div>}
       {table&&<div className="wimm-bank-mapping">
         <div className="wimm-bank-file-summary">
           <h3><FileSpreadsheet size={17}/> {fileName} · {table.rows.length} lignes</h3>
