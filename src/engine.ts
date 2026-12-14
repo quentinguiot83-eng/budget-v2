@@ -1969,6 +1969,18 @@ export function tripUsed(s: State, trip: Trip, asOf = today()) {
   return Math.max(tripSpent(s, trip, asOf), out);
 }
 
+/** Cause d'un manque de trésorerie dans les projections. */
+export type DeficitCause = {
+  kind: "expenses" | "project";
+  /** « Dépenses du mois » ou nom du projet. */
+  label: string;
+  /** Compte qui n'a pas pu payer (identifiant ; vide si aucun compte courant). */
+  account: string;
+  amount: number;
+  /** Premier mois concerné (AAAA-MM). */
+  since: string;
+};
+
 export function project(s: State, years: number) {
 
   // Soldes de départ = situation réelle actuelle.
@@ -2041,6 +2053,9 @@ export function project(s: State, years: number) {
 
   let deficitSince = "";
 
+  /** D'où vient le manque : une ligne par compte et par cause, avec son premier mois. */
+  const deficitCauses: DeficitCause[] = [];
+
   const points: {
 
     date: string;
@@ -2064,6 +2079,8 @@ export function project(s: State, years: number) {
     deficit: number;
 
     deficitSince?: string;
+
+    deficitCauses?: DeficitCause[];
 
   }[] = [];
 
@@ -2245,17 +2262,24 @@ export function project(s: State, years: number) {
         deficitSince ||
         undefined,
 
+      deficitCauses: deficitCauses.length ? deficitCauses.map((c) => ({ ...c })) : undefined,
+
     });
 
   };
 
-  const addDeficit = (amount: number, date: string) => {
+  const addDeficit = (amount: number, date: string, cause?: Omit<DeficitCause, "amount" | "since">) => {
 
     if (amount <= 0) return;
 
     deficit += amount;
 
     if (!deficitSince) deficitSince = date;
+
+    const c = cause ?? { kind: "expenses" as const, label: "Dépenses du mois", account: "" };
+    const known = deficitCauses.find((x) => x.kind === c.kind && x.label === c.label && x.account === c.account);
+    if (known) known.amount += amount;
+    else deficitCauses.push({ ...c, amount, since: date });
 
   };
 
@@ -2343,7 +2367,7 @@ export function project(s: State, years: number) {
 
       if (expenses > paid) {
 
-        addDeficit(expenses - paid, m);
+        addDeficit(expenses - paid, m, { kind: "expenses", label: "Dépenses du mois", account: mainCurrent.id });
 
       }
 
@@ -2494,13 +2518,7 @@ export function project(s: State, years: number) {
             paid,
         );
 
-      addDeficit(
-        Math.max(
-          0,
-          amount - paid,
-        ),
-        m,
-      );
+      addDeficit(Math.max(0, amount - paid), m, { kind: "project", label: p.name, account: p.account });
 
     }
 

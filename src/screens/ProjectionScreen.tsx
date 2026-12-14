@@ -64,22 +64,25 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
           </Suspense>
         </div>
         {finalProjection && finalProjection.deficit > 0 && (
-          <aside className="projection-cashflow-alert" aria-label="Déficit de trésorerie prévu">
+          <aside className="projection-cashflow-alert" aria-label="Argent manquant prévu">
             <div className="projection-cashflow-alert-heading">
               <AlertTriangle size={18} aria-hidden="true"/>
-              <strong>Déficit de trésorerie prévu</strong>
+              <strong>Il manquera {projectionMoney(finalProjection.deficit)}{finalProjection.deficitSince ? " à partir de " + monthLabel(finalProjection.deficitSince) : ""}</strong>
             </div>
-            <div className="projection-cashflow-alert-details">
-              <div>
-                <span>Premier mois en déficit</span>
-                <strong>{finalProjection.deficitSince ? monthLabel(finalProjection.deficitSince) : "Période simulée"}</strong>
-              </div>
-              <div>
-                <span>Montant manquant cumulé</span>
-                <strong>{projectionMoney(finalProjection.deficit)}</strong>
-              </div>
-            </div>
-            <p>Ce manque concerne les dépenses et projets prévus que les comptes concernés ne suffisent pas à financer. Il ne signifie pas que le patrimoine global est négatif : les autres comptes ne sont pas automatiquement mobilisés.</p>
+            <p>Certains mois, un compte n’aura pas assez pour payer ce qui est prévu. Wimm ne va pas chercher l’argent sur tes autres comptes à ta place.</p>
+            {(finalProjection.deficitCauses ?? []).map((c) => {
+              const account = s.accounts.find((a) => a.id === c.account)?.name;
+              return (
+                <div className="ws-detail-row" key={c.kind + c.label + c.account}>
+                  <span className="ws-row-main"><span className="ws-row-title">{c.kind === "project" ? "Projet « " + c.label + " »" : "Dépenses courantes"}</span>
+                    <span className="ws-row-sub">{account ? account + " · " : ""}dès {monthLabel(c.since)}</span></span>
+                  <strong>{projectionMoney(c.amount)}</strong>
+                </div>
+              );
+            })}
+            <p>{(finalProjection.deficitCauses ?? []).some((c) => c.kind === "project")
+              ? "Pour l’éviter : décale ou réduis le projet, change le compte qui le finance, ou verse davantage sur ce compte."
+              : "Pour l’éviter : réduis tes budgets ou tes charges, ou vérifie ton revenu mensuel estimé."}</p>
           </aside>
         )}
       </section>
