@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { AlertCircle, ArrowLeftRight, CheckCircle2, ChevronDown, FileSpreadsheet, RefreshCw, UploadCloud } from "lucide-react";
 import { today, money, type State, type Tx } from "./engine";
-import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, parseBankCsv, reconcileBankRows,
+import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, ignoredBankKeys, parseBankCsv, reconcileBankRows,
   MAX_BANK_CSV_BYTES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankLink, type BankRow, type ReconciledRow } from "./bankImport";
 import { isLikelyBankTransfer, suggestedBulkMatches, suggestStatementCategories } from "./bankReview";
 import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
@@ -10,12 +10,13 @@ import "./bankReconciliation.css";
 
 export type BankDraft = Pick<Tx,"date"|"type"|"amount"|"description"|"account"|"category"|"incomeType"|"bankImportKey">;
 type DuplicateDecision = { action: "skip"; transactionId: string } | { action: "import" };
-type Props={state:State;onImport:(drafts:BankDraft[],rows:BankRow[],account:string,links?:BankLink[])=>Promise<void>};
+type Props={state:State;onImport:(drafts:BankDraft[],rows:BankRow[],account:string,links?:BankLink[])=>Promise<void>;
+  onIgnore?:(rows:ReconciledRow[],account:string)=>Promise<void>;onRestore?:(keys:string[])=>Promise<void>};
 const mappingLabels:{key:keyof CsvMapping;label:string}[]=[
   {key:"date",label:"Date"},{key:"description",label:"Libellé"},{key:"amount",label:"Montant signé"},
   {key:"debit",label:"Débit"},{key:"credit",label:"Crédit"},
 ];
-export default function BankReconciliation({state,onImport}:Props){
+export default function BankReconciliation({state,onImport,onIgnore,onRestore}:Props){
   const accounts=state.accounts.filter(a=>a.group==="current"&&!a.archived);
   const categories=state.categories.filter(c=>!c.archived);
   const [account,setAccount]=useState(accounts[0]?.id||"");
@@ -32,7 +33,7 @@ export default function BankReconciliation({state,onImport}:Props){
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [visible,setVisible]=useState(100);
-  const [reviewTab,setReviewTab]=useState<"todo"|"new"|"possible"|"matched"|"all">("todo");
+  const [reviewTab,setReviewTab]=useState<"todo"|"new"|"possible"|"matched"|"ignored"|"all">("todo");
   const [mappingOpen,setMappingOpen]=useState(false);
   const [batchCategory,setBatchCategory]=useState("");
   const bank=useBankStatus();
@@ -48,7 +49,10 @@ export default function BankReconciliation({state,onImport}:Props){
     try{ localStorage.setItem("wimm-bank-period",next); }catch{ /* préférence facultative */ }
   }
   const accountStart=accounts.find(a=>a.id===account)?.date||today();
-  const matched=useMemo(()=>reconcileBankRows(rows,state.transactions,account),[rows,state.transactions,account]);
+  const ignoredList=(state.bankIgnored||[]).filter(i=>i.account===account);
+  const ignoredKeys=useMemo(()=>ignoredBankKeys(state,account),[state,account]);
+  const matched=useMemo(()=>reconcileBankRows(rows,state.transactions,account,ignoredKeys),[rows,state.transactions,account,ignoredKeys]);
+  const countIgnored=matched.filter(r=>r.status==="ignored").length;
   const matchedCount=matched.filter(r=>r.status==="matched").length;
   const resolvedExisting=matched.filter(r=>r.status==="possible"&&duplicateChoices[r.index]?.action==="skip").length;
   const candidatesByRow=useMemo(()=>{
@@ -68,6 +72,7 @@ export default function BankReconciliation({state,onImport}:Props){
     const resolvedAsExisting=r.status==="matched" || (r.status==="possible"&&duplicateChoices[r.index]?.action==="skip");
     const unresolved=r.status==="possible"&&!duplicateChoices[r.index];
     const newOperation=r.status==="new"||(r.status==="possible"&&duplicateChoices[r.index]?.action==="import");
+    if(reviewTab==="ignored")return r.status==="ignored";
     if(reviewTab==="matched")return resolvedAsExisting;
     if(reviewTab==="new")return newOperation;
     if(reviewTab==="possible")return unresolved;
@@ -89,6 +94,25 @@ export default function BankReconciliation({state,onImport}:Props){
     const d=duplicateChoices[r.index];
     return r.status==="possible"&&d?.action==="skip"?[{transactionId:d.transactionId,key:r.key}]:[];
   });
+  /** Ignorer une ligne (réversible) : elle n'est plus proposée aux synchros suivantes. */
+  async function ignoreRow(row:ReconciledRow){
+    if(!onIgnore||busy)return;
+    setError("");setMessage("");setBusy(true);
+    try{
+      await onIgnore([row],account);
+      setSelected(old=>old.filter(i=>i!==row.index));
+      setDuplicateChoices(old=>{const next={...old};delete next[row.index];return next;});
+      setConfirm(false);setMessage("Ligne ignorée. Tu peux la rétablir dans l’onglet « Ignorées ».");
+    }catch(e){setError(e instanceof Error?e.message:"Impossible d’ignorer cette ligne.");}
+    finally{setBusy(false);}
+  }
+  async function restore(keys:string[]){
+    if(!onRestore||busy||!keys.length)return;
+    setError("");setMessage("");setBusy(true);
+    try{ await onRestore(keys); setMessage(keys.length+" ligne(s) rétablie(s) : elles sont de nouveau proposées."); }
+    catch(e){setError(e instanceof Error?e.message:"Impossible de rétablir cette ligne.");}
+    finally{setBusy(false);}
+  }
   function effectiveCategory(row:ReconciledRow){return categoriesByRow[row.index]??suggestions[row.index]??"";}
   function resetPreview(){
     setRows([]);setSelected([]);setCategoriesByRow({});
@@ -258,6 +282,16 @@ export default function BankReconciliation({state,onImport}:Props){
           <button className="primary" type="button" onClick={analyse}>Analyser et comparer</button>
         </>}
       </div>}
+      {ignoredList.length>0&&onRestore&&<details className="wimm-bank-mapping">
+        <summary>{ignoredList.length} ligne(s) ignorée(s) pour ce compte</summary>
+        <p className="muted">Elles ne sont plus proposées. Rétablis une ligne ignorée par erreur pour la retrouver à la prochaine comparaison.</p>
+        <div className="wimm-bank-list">{[...ignoredList].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,200).map(i=>
+          <div className="wimm-bank-row is-matched" key={i.key}>
+            <div className="wimm-bank-row-main"><span><strong>{i.description}</strong><small>{i.date} · Ignorée</small></span>
+              <strong className={i.type==="income"?"positive":"negative-money"}>{i.type==="expense"?"−":"+"}{money(i.amount)}</strong></div>
+            <div className="wimm-bank-review-tools"><button type="button" className="text" disabled={busy} onClick={()=>void restore([i.key])}>Ne plus ignorer</button></div>
+          </div>)}</div>
+      </details>}
       {error&&<p role="alert" className="error">{error}</p>}
       {message&&<p role="status" className="wimm-bank-success"><CheckCircle2 size={17}/> {message}</p>}
     </section>
@@ -281,6 +315,7 @@ export default function BankReconciliation({state,onImport}:Props){
           ["new","Nouvelles",countNew],
           ["possible","À vérifier",countToReview],
           ["matched","Déjà présentes",countMatched],
+          ...(countIgnored?[["ignored","Ignorées",countIgnored] as const]:[]),
           ["all","Toutes",rows.length],
         ] as const).map(([tab,label,count])=>(
           <button key={tab} type="button" role="tab" aria-selected={reviewTab===tab}
@@ -299,26 +334,31 @@ export default function BankReconciliation({state,onImport}:Props){
       <div className="wimm-bank-list">
         {!visibleRows.length && <div className="wimm-bank-empty">
           <CheckCircle2 size={24}/>
-          <strong>{reviewTab==="possible"?"Aucun doublon à vérifier":reviewTab==="todo"?"Aucune opération à traiter":"Aucune opération dans cette vue"}</strong>
+          <strong>{reviewTab==="ignored"?"Aucune ligne ignorée":reviewTab==="possible"?"Aucun doublon à vérifier":reviewTab==="todo"?"Aucune opération à traiter":"Aucune opération dans cette vue"}</strong>
           <p className="muted">Tu peux changer de filtre pour consulter le relevé complet.</p>
         </div>}
         {visibleRows.slice(0,visible).map(row=>{
           const decision=duplicateChoices[row.index];
           const candidates=candidatesByRow.get(row.index)||[];
-          const allowed=row.status!=="matched"&&row.date>=accountStart&&row.date<=today()&&
+          const allowed=row.status!=="matched"&&row.status!=="ignored"&&row.date>=accountStart&&row.date<=today()&&
             (row.status!=="possible"||decision?.action==="import");
           const checked=selected.includes(row.index);
           const duplicateSummary=row.status==="possible"
             ? !decision?"Correspondance à vérifier":decision.action==="skip"?"Déjà présente · confirmé":"Nouvelle · confirmé"
-            :row.status==="matched"?"Déjà présente":"Nouvelle";
-          const needsTransferCheck=isLikelyBankTransfer(row.description)&&row.status!=="matched";
-          return <div className={"wimm-bank-row "+(row.status==="matched"?"is-matched":"")} key={row.index}>
+            :row.status==="matched"?"Déjà présente":row.status==="ignored"?"Ignorée":"Nouvelle";
+          const needsTransferCheck=isLikelyBankTransfer(row.description)&&row.status!=="matched"&&row.status!=="ignored";
+          const canIgnore=!!onIgnore&&(row.status==="new"||(row.status==="possible"&&decision?.action!=="skip"));
+          return <div className={"wimm-bank-row "+(row.status==="matched"||row.status==="ignored"?"is-matched":"")} key={row.index}>
             <label className="wimm-bank-row-main"><input type="checkbox" disabled={!allowed||busy} checked={checked} onChange={()=>toggle(row.index)}/>
               <span><strong>{row.description}</strong>
                 <small>{row.date} · {duplicateSummary}{row.date<accountStart?" · Avant solde initial":""}</small>
                 {needsTransferCheck&&<small className="wimm-bank-transfer-warning">Virement possible : vérifie qu’il ne s’agit pas d’un transfert entre tes comptes.</small>}
               </span>
               <strong className={row.type==="income"?"positive":"negative-money"}>{row.type==="expense"?"−":"+"}{money(row.amount)}</strong></label>
+            {(canIgnore||row.status==="ignored")&&<div className="wimm-bank-review-tools">
+              {canIgnore&&<button type="button" className="text" disabled={busy} onClick={()=>void ignoreRow(row)}>Ignorer cette ligne</button>}
+              {row.status==="ignored"&&onRestore&&<button type="button" className="text" disabled={busy} onClick={()=>void restore([row.key])}>Ne plus ignorer</button>}
+            </div>}
             {row.status==="possible" && <div className="wimm-bank-duplicate-review">
               <div className="wimm-bank-duplicate-heading"><AlertCircle size={16}/>
                 <span>{candidates.length===1?"Cette opération Wimm pourrait correspondre :":

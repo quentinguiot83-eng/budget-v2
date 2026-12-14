@@ -298,7 +298,7 @@ export default function App() {
   const {
     addPersonalMoney, alerts, currentAccounts,
     desktopNavGroups, desktopQuickAddButtonRef, displayName, editPersonalAccount,
-    editPersonalBudget, editPersonalRule, goBack, importBankDrafts,
+    editPersonalBudget, editPersonalRule, goBack, importBankDrafts, ignoreBankLines, restoreBankLines,
     initialCurrentAccount, load, mobileNav, mobileQuickAddOpen, moveViewingMonth, navigate,
     newLoan, operation, personalExpense, personalTab, previousRecordedMonth, proEnabled, ps,
     quickAddButtonRef, recordedMonths, route, s, saving, selectedMonth,
@@ -522,14 +522,14 @@ export default function App() {
             </div>
           )}
           {route === "bank" && (
-            <BankReconciliation state={s} onImport={importBankDrafts}/>
+            <BankReconciliation state={s} onImport={importBankDrafts} onIgnore={ignoreBankLines} onRestore={restoreBankLines}/>
           )}
           {route === "trips" && <ProjectsScreen view={view} />}
           {route === "transactions" && (
             <TransactionSearch initialType={txFilter} initialCategory={txCategoryFilter} state={s} month={selectedMonth} setMonth={setMonth} rows={txRows}
               reconciliationOpen={showTransactionReconciliation}
               toggleReconciliation={() => setShowTransactionReconciliation(open => !open)}
-              reconciliation={<BankReconciliation state={s} onImport={importBankDrafts}/>}
+              reconciliation={<BankReconciliation state={s} onImport={importBankDrafts} onIgnore={ignoreBankLines} onRestore={restoreBankLines}/>}
             />
           )}
           {route === "analysis" && (

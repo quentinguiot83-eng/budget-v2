@@ -1,6 +1,6 @@
 // Opérations : saisie, favoris, import bancaire, échéances, salaire, crédits et détail des transactions.
 // Extrait de useWimmApp.tsx : fonctions recréées à chaque rendu, comme avant.
-import { type BankLink, type BankRow, applyBankLinks, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
+import { type BankLink, type BankRow, type ReconciledRow, applyBankLinks, ignoreBankRows, restoreBankRows, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
 import type { BankDraft } from "../../BankReconciliation";
 import { revisePaymentPlan, removeCreditPlan } from "../../creditSchedules";
 import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, dues, matchDue, matchIncomeSource } from "../../engine";
@@ -80,6 +80,15 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
       }
     }, "Rapprochement bancaire : "+drafts.length+" opération(s)"+(linked?" dont "+linked+" reconnue(s)":"")
       +(links.length?", "+links.length+" correspondance(s) mémorisée(s)":""));
+  }
+
+  async function ignoreBankLines(rows: ReconciledRow[], accountId: string) {
+    if(!rows.length||rows.length>500)throw Error("Sélection bancaire invalide.");
+    await change(d => { ignoreBankRows(d, rows, accountId); }, "Rapprochement bancaire : "+rows.length+" ligne(s) ignorée(s)");
+  }
+  async function restoreBankLines(keys: string[]) {
+    if(!keys.length)return;
+    await change(d => { restoreBankRows(d, keys); }, "Rapprochement bancaire : "+keys.length+" ligne(s) rétablie(s)");
   }
 
   function duplicateTransaction(t: Tx) {
@@ -1416,7 +1425,7 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
     ));
 
   return {
-    removeQuickFavorite, toggleQuickFavorite, importBankDrafts, duplicateTransaction, editRule,
+    removeQuickFavorite, toggleQuickFavorite, importBankDrafts, ignoreBankLines, restoreBankLines, duplicateTransaction, editRule,
     deleteCreditPlan, payDue, transactionAssist, operation, confirmSalary, newLoan, repay,
     deleteTransaction, txDetails, txRows, dueList,
   };
