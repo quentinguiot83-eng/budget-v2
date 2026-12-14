@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bankSyncFrom, bankSyncPeriodStart, enableBankingCents, enableBankingRows } from "./bankSync.ts";
+import { bankBalanceGaps, bankSyncFrom, bankSyncPeriodStart, enableBankingCents, enableBankingRows, enableBankingSignedCents, pickBankBalance } from "./bankSync.ts";
 import { reconcileBankRows } from "./bankImport.ts";
 import type { Tx } from "./engine.ts";
 
@@ -55,4 +55,55 @@ test("Enable Banking : période de synchro au choix (jour, semaine en cours, moi
   assert.equal(bankSyncPeriodStart("week", "2026-12-13"), "2026-12-07", "dimanche → lundi précédent");
   assert.equal(bankSyncPeriodStart("week", "2026-12-17"), "2026-12-14");
   assert.equal(bankSyncPeriodStart("month", "2026-12-14"), "2026-12-01");
+});
+
+test("Soldes bancaires : montant signé, solde instantané privilégié, écarts au centime", () => {
+  assert.equal(enableBankingSignedCents("-12.3"), -1230);
+  assert.equal(enableBankingSignedCents("0.00"), 0);
+  assert.equal(enableBankingSignedCents("-0"), 0);
+  assert.equal(enableBankingSignedCents("1 200"), null);
+  assert.deepEqual(pickBankBalance([
+    { balance_type: "ITAV", balance_amount: { currency: "EUR", amount: "1300.00" } },
+    { balance_type: "CLBD", balance_amount: { currency: "EUR", amount: "480.10" }, reference_date: "2026-12-13" },
+    { balance_type: "XPCD", balance_amount: { currency: "EUR", amount: "452.60" }, reference_date: "2026-12-14" },
+  ]), { amount: 45260, type: "XPCD", date: "2026-12-14" });
+  assert.deepEqual(pickBankBalance([{ balance_type: "CLBD", balance_amount: { currency: "EUR", amount: "-35.00" } }]), { amount: -3500, type: "CLBD", date: "" });
+  assert.equal(pickBankBalance([{ balance_type: "XPCD", balance_amount: { currency: "USD", amount: "1.00" } }]), null);
+  const checks = [
+    { scope: "household" as const, uid: "a", name: "Bourso", target: "cc", amount: 45260, type: "XPCD", date: "" },
+    { scope: "household" as const, uid: "b", name: "Livret", target: "livret", amount: 1000000, type: "CLBD", date: "" },
+    { scope: "personal" as const, uid: "c", name: "Revolut", target: "personal", amount: 12000, type: "XPCD", date: "" },
+    { scope: "household" as const, uid: "d", name: "Ancien", target: "supprime", amount: 500, type: "CLBD", date: "" },
+  ];
+  const wimm: Record<string, number> = { cc: 45260, livret: 990000, personal: 12500 };
+  assert.deepEqual(bankBalanceGaps(checks, c => wimm[c.target]).map(g => [g.uid, g.wimm, g.gap]), [["b", 990000, 10000], ["c", 12500, -500]]);
+});
+
+test("Soldes bancaires : Wimm compare le compte suivi, et la partie banque du compte perso (sans les espèces)", async () => {
+  const { emptyState } = await import("./engine.ts");
+  const { emptyPersonalState } = await import("./personal.ts");
+  const { bankTargets, wimmTargetBalance } = await import("./bankBalances.ts");
+  const s = emptyState();
+  const base = { rate: 0, cap: 0, capType: "balance" as const, contributed: 0, relay: "", allocation: 0 };
+  s.accounts = [
+    { ...base, id: "cc", name: "Commun", opening: 100000, date: "2026-12-01", group: "current" },
+    { ...base, id: "cash", name: "Espèces", opening: 5000, date: "2026-12-01", group: "current", isCash: true },
+    { ...base, id: "livret", name: "Livret A", opening: 500000, date: "2026-12-01", group: "wealth" },
+    { ...base, id: "old", name: "Ancien", opening: 0, date: "2026-12-01", group: "wealth", archived: true },
+  ] as typeof s.accounts;
+  s.transactions = [{ id: "t1", type: "expense", amount: 2500, date: "2026-12-02", description: "Courses", account: "cc", category: "food" } as typeof s.transactions[number]];
+  const ps = emptyPersonalState();
+  ps.account = { id: "p", name: "Revolut", opening: 20000, date: "2026-12-01", category: "perso" };
+  ps.transactions = [
+    { id: "p1", type: "expense", amount: 1000, date: "2026-12-03", description: "Café", paymentMethod: "cash" },
+    { id: "p2", type: "adjust", cashTransfer: true, amount: 3000, date: "2026-12-02", description: "Retrait" },
+    { id: "p3", type: "expense", amount: 2000, date: "2026-12-04", description: "Livre" },
+  ];
+  assert.deepEqual(bankTargets(s, ps).household.map(t => t.id), ["cc", "livret"]);
+  assert.deepEqual(bankTargets(s, ps).personal.map(t => t.id), ["personal"]);
+  assert.equal(wimmTargetBalance(s, ps, "u", "cc"), 97500);
+  assert.equal(wimmTargetBalance(s, ps, "u", "livret"), 500000);
+  assert.equal(wimmTargetBalance(s, ps, "u", "old"), undefined);
+  // 200 € − 30 € retirés − 20 € par carte = 150 € en banque (les 10 € de café sont payés en espèces).
+  assert.equal(wimmTargetBalance(s, ps, "u", "personal"), 15000);
 });

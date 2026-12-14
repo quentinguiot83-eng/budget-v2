@@ -3,7 +3,9 @@ import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInt
 import FirstSteps from "../FirstSteps";
 import { Row, Progress } from "../ui";
 import { Info, ChevronRight, ChevronDown, Coins, CalendarDays, Bell, Wallet, RefreshCw } from "lucide-react";
-import { requestBankAutosync, useBankStatus } from "../bankConnection";
+import { requestBankAutosync, useBankBalances, useBankStatus } from "../bankConnection";
+import { wimmTargetBalance } from "../bankBalances";
+import { bankBalanceGaps } from "../bankSync";
 import type { WimmView } from "../app/buildView";
 import { LazyMonthBalanceChart } from "../app/shared";
 
@@ -24,7 +26,12 @@ export default function HomeScreen({ view }: { view: WimmView }) {
 
   const [chartOpen, setChartOpen] = useState(false);
   // Synchro bancaire facultative : visible seulement si une banque est connectée au foyer.
-  const bankLink = useBankStatus().connections.find(c => c.scope === "household");
+  const bankStatus = useBankStatus();
+  const bankLink = bankStatus.connections.find(c => c.scope === "household");
+  // Écart entre le solde réel d'un compte suivi et son solde dans Wimm : à signaler.
+  const bankBalances = useBankBalances(bankStatus.connections.some(c => c.accounts.some(a => a.target)));
+  const balanceGaps = bankBalances ? bankBalanceGaps(bankBalances.balances,
+    c => wimmTargetBalance(s, view.ps, view.personalOwnerId, c.target)) : [];
   const lowestPoint = monthBalancePoints.reduce(
     (min, p) => p.balance < min.balance ? p : min, monthBalancePoints[0],
   );
@@ -35,7 +42,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
   const savingsToDo = !savingMonthMarkedDone && savingsGoal > totals.saved;
   const availableTooLow = showAvailable && available < 0;
   const hasActions = salaryAlert || interestDue.length > 0 || alerts.length > 0 || savingsToDo
-    || availableTooLow || repeatedBudgetAlerts.length > 0 || exceededBudgets.length > 0;
+    || availableTooLow || repeatedBudgetAlerts.length > 0 || exceededBudgets.length > 0 || balanceGaps.length > 0;
 
   const balanceDetails = () => explain("Calcul du solde réel", <>
     <p>Solde des comptes courants, calculé depuis leur solde de départ et les mouvements validés.</p>
@@ -171,6 +178,18 @@ export default function HomeScreen({ view }: { view: WimmView }) {
         {hasActions && (
           <section className="ws-card ws-list" data-tour="home-actions" aria-label="À faire et alertes">
             <h2 className="ws-card-title" style={{ paddingTop: 12 }}>À faire</h2>
+            {balanceGaps.map(g => {
+              const wealth = s.accounts.find(a => a.id === g.target)?.group === "wealth";
+              return (
+                <button type="button" className="ws-row" key={"bank-gap-" + g.uid}
+                  onClick={() => navigate(g.target === "personal" ? "personal" : wealth ? "wealth" : "bank")}>
+                  <span className="ws-icon-tile is-warning" aria-hidden="true"><Bell size={20}/></span>
+                  <span className="ws-row-main"><span className="ws-row-title">Solde différent de la banque · {g.name}</span>
+                    <span className="ws-row-sub">Banque {money(g.amount)} · Wimm {money(g.wimm)} · écart {money(g.gap)}</span></span>
+                  {chevron}
+                </button>
+              );
+            })}
             {availableTooLow && (
               <button type="button" className="ws-row" onClick={() => navigate("budget")}>
                 <span className="ws-icon-tile is-warning" aria-hidden="true"><Bell size={20}/></span>

@@ -66,6 +66,49 @@ export function enableBankingRows(list: EnableBankingTransaction[], until: strin
   return rows;
 }
 
+export type EnableBankingBalance = {
+  balance_amount?: { currency?: string; amount?: string };
+  balance_type?: string;
+  reference_date?: string | null;
+};
+/** Montant signé en centimes : "-12.30" → -1230 ; "0.00" → 0. */
+export function enableBankingSignedCents(raw: unknown): number | null {
+  if (typeof raw !== "string") return null;
+  const m = /^(-?)(\d{1,10})(?:\.(\d{1,2}))?$/.exec(raw.trim());
+  if (!m) return null;
+  const value = Number(m[2]) * 100 + Number((m[3] || "").padEnd(2, "0"));
+  return m[1] && value ? -value : value;
+}
+/** Solde affiché par la banque : d'abord le solde instantané (opérations en cours
+ * comprises), puis le solde comptable. Les soldes « disponibles » incluent le
+ * découvert autorisé et ne servent qu'en dernier recours.
+ */
+const BALANCE_ORDER = ["XPCD", "ITBD", "CLBD", "OTHR", "INFO", "VALU", "ITAV", "CLAV"];
+export function pickBankBalance(list: EnableBankingBalance[]): { amount: number; type: string; date: string } | null {
+  const usable = list
+    .filter(b => (b.balance_amount?.currency || "EUR") === "EUR" && enableBankingSignedCents(b.balance_amount?.amount) !== null)
+    .sort((a, b) => {
+      const rank = (t?: string) => { const i = BALANCE_ORDER.indexOf(t || ""); return i < 0 ? 99 : i; };
+      return rank(a.balance_type) - rank(b.balance_type);
+    });
+  const b = usable[0];
+  if (!b) return null;
+  return { amount: enableBankingSignedCents(b.balance_amount!.amount)!, type: b.balance_type || "OTHR", date: validDate(b.reference_date) || "" };
+}
+
+export type BankBalanceCheck = { scope: BankSyncScope; uid: string; name: string; target: string; amount: number; type: string; date: string };
+export type BankBalanceGap = BankBalanceCheck & { wimm: number; gap: number };
+/** Comptes dont le solde Wimm diffère du solde bancaire (au centime près). */
+export function bankBalanceGaps(checks: BankBalanceCheck[], wimmBalance: (check: BankBalanceCheck) => number | undefined): BankBalanceGap[] {
+  const gaps: BankBalanceGap[] = [];
+  for (const c of checks) {
+    const wimm = wimmBalance(c);
+    if (wimm === undefined || wimm === c.amount) continue;
+    gaps.push({ ...c, wimm, gap: c.amount - wimm });
+  }
+  return gaps;
+}
+
 export type BankSyncPeriod = "day" | "week" | "month";
 export const BANK_SYNC_PERIODS: { id: BankSyncPeriod; label: string }[] = [
   { id: "day", label: "Aujourd’hui" }, { id: "week", label: "Cette semaine" }, { id: "month", label: "Ce mois-ci" },

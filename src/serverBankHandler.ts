@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createHash, createHmac, createSign, randomUUID, timingSafeEqual } from "node:crypto";
-import { BANK_SYNC_SCOPES, bankSyncFrom, enableBankingRows, type BankSyncScope, type EnableBankingTransaction } from "./bankSync.ts";
+import { BANK_SYNC_SCOPES, bankSyncFrom, enableBankingRows, pickBankBalance, type BankSyncScope, type EnableBankingBalance, type EnableBankingTransaction } from "./bankSync.ts";
 
 /** Connexion bancaire en lecture seule via Enable Banking.
  * - Réservée aux comptes listés dans WIMM_BANK_OWNER_IDS (pas proposée aux autres foyers).
@@ -8,7 +8,8 @@ import { BANK_SYNC_SCOPES, bankSyncFrom, enableBankingRows, type BankSyncScope, 
  *   l'identifiant de session bancaire, seulement des lignes de relevé à valider.
  */
 const API = "https://api.enablebanking.com";
-type Account = { uid: string; name: string };
+/** target : compte Wimm associé (id du compte foyer, ou "personal") ; hash : identifiant stable entre deux autorisations. */
+type Account = { uid: string; name: string; hash?: string; target?: string };
 type Connection = { scope: BankSyncScope; aspsp: string; sessionId: string; validUntil: string; accounts: Account[] };
 
 const b64url = (v: Buffer | string) => Buffer.from(v).toString("base64url");
@@ -70,8 +71,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const redirectUrl = process.env.WIMM_BANK_REDIRECT_URL ||
     `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "wimm-budget.vercel.app"}/banque/retour`;
   const configured = !!(appId && key.includes("PRIVATE KEY") && owners.length && url && anonKey && serviceKey);
-  if (!["status", "banks", "start", "finish", "sync", "disconnect"].includes(action)) return respond(404, { error: "Action introuvable" });
-  if (req.method !== (action === "status" || action === "banks" ? "GET" : "POST")) return respond(405, { error: "Méthode non autorisée" });
+  if (!["status", "banks", "balances", "start", "finish", "sync", "map", "disconnect"].includes(action)) return respond(404, { error: "Action introuvable" });
+  if (req.method !== (["status", "banks", "balances"].includes(action) ? "GET" : "POST")) return respond(405, { error: "Méthode non autorisée" });
   const authorization = req.headers.authorization || "";
   if (!configured || !authorization.startsWith("Bearer ")) return respond(200, { enabled: false });
   try {
@@ -105,7 +106,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     };
     const connections = async () => await db("budget_bank_connections", { p_user: userId }) as Connection[];
     const pub = (c: Connection) => ({ scope: c.scope, aspsp: c.aspsp, validUntil: c.validUntil,
-      expired: Date.parse(c.validUntil) <= Date.now(), accounts: c.accounts.map(a => ({ uid: a.uid, name: a.name })) });
+      expired: Date.parse(c.validUntil) <= Date.now(), accounts: c.accounts.map(a => ({ uid: a.uid, name: a.name, target: a.target || "" })) });
 
     if (action === "status") return respond(200, { enabled: true, connections: (await connections()).map(pub) });
 
@@ -114,6 +115,21 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       if (!r.ok) return respond(502, { error: "Liste des banques indisponible. Réessaie plus tard." });
       const banks = ((r.data as { aspsps?: { name: string }[] }).aspsps || []).map(a => a.name).filter(Boolean).sort((a, b) => a.localeCompare(b, "fr"));
       return respond(200, { banks });
+    }
+
+    if (action === "balances") {
+      // Soldes réels des comptes associés à un compte Wimm, pour détecter les écarts.
+      const balances: { scope: BankSyncScope; uid: string; name: string; target: string; amount: number; type: string; date: string }[] = [];
+      for (const c of await connections()) {
+        if (Date.parse(c.validUntil) <= Date.now()) continue;
+        for (const a of c.accounts.filter(x => x.target)) {
+          const r = await eb(`/accounts/${encodeURIComponent(a.uid)}/balances`, { headers: psu });
+          if (r.status === 429) return respond(429, { error: "La banque limite le nombre de vérifications. Réessaie plus tard." });
+          const picked = r.ok ? pickBankBalance(((r.data as { balances?: EnableBankingBalance[] }).balances) || []) : null;
+          if (picked) balances.push({ scope: c.scope, uid: a.uid, name: a.name, target: a.target!, ...picked });
+        }
+      }
+      return respond(200, { checkedAt: new Date().toISOString(), balances });
     }
 
     const body = await readJson(req);
@@ -141,9 +157,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const state = readBankState(String(body.state || ""), key);
       if (!state || state.u !== userId) return respond(400, { error: "Lien de retour expiré. Recommence la connexion depuis Wimm." });
       const r = await eb("/sessions", { method: "POST", body: { code: String(body.code || "").slice(0, 500) } });
-      const session = r.data as { session_id?: string; access?: { valid_until?: string }; accounts?: { uid?: string; details?: string; product?: string; name?: string; account_id?: { iban?: string } }[] };
+      const session = r.data as { session_id?: string; access?: { valid_until?: string }; accounts?: { uid?: string; identification_hash?: string; details?: string; product?: string; name?: string; account_id?: { iban?: string } }[] };
       if (!r.ok || !session.session_id) return respond(502, { error: "La banque n’a pas confirmé l’accès. Recommence la connexion." });
-      const accounts = (session.accounts || []).filter(a => a.uid).slice(0, 20).map(a => ({ uid: a.uid!, name: accountName(a) }));
+      // Une reconnexion garde l'association avec les comptes Wimm (même identifiant stable).
+      const before = (await connections()).find(c => c.scope === state.s)?.accounts || [];
+      const accounts: Account[] = (session.accounts || []).filter(a => a.uid).slice(0, 20).map(a => {
+        const hash = typeof a.identification_hash === "string" ? a.identification_hash.slice(0, 200) : undefined;
+        const target = hash ? before.find(x => x.hash === hash)?.target : undefined;
+        return { uid: a.uid!, name: accountName(a), ...(hash ? { hash } : {}), ...(target ? { target } : {}) };
+      });
       const previous = await db("budget_bank_connection_save", { p_user: userId, p_scope: state.s, p_aspsp: state.b,
         p_session: session.session_id, p_valid_until: session.access?.valid_until || new Date(Date.now() + 90 * 86400000).toISOString(), p_accounts: accounts });
       if (typeof previous === "string" && previous) await eb("/sessions/" + encodeURIComponent(previous), { method: "DELETE", headers: psu });
@@ -156,6 +178,19 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (action === "disconnect") {
       const removed = await db("budget_bank_connection_delete", { p_user: userId, p_scope: scope });
       if (typeof removed === "string" && removed) await eb("/sessions/" + encodeURIComponent(removed), { method: "DELETE", headers: psu });
+      return respond(200, { ok: true });
+    }
+
+    if (action === "map") {
+      if (!connection) return respond(404, { error: "Aucune banque connectée pour cet espace." });
+      const uid = String(body.uid || ""), target = String(body.target || "").slice(0, 80);
+      if (!connection.accounts.some(a => a.uid === uid)) return respond(400, { error: "Compte bancaire introuvable." });
+      if (scope === "personal" && target && target !== "personal") return respond(400, { error: "Association invalide." });
+      // Un compte Wimm ne peut suivre qu'un seul compte bancaire.
+      const accounts = connection.accounts.map(a => a.uid === uid ? { ...a, target: target || undefined }
+        : target && a.target === target ? { ...a, target: undefined } : a);
+      await db("budget_bank_connection_save", { p_user: userId, p_scope: scope, p_aspsp: connection.aspsp,
+        p_session: connection.sessionId, p_valid_until: connection.validUntil, p_accounts: accounts });
       return respond(200, { ok: true });
     }
 

@@ -8,6 +8,7 @@ import { month, monthLabel, emptyState, incomeSourceReceived } from "../engine";
 import PhoneNotifications from "../PhoneNotifications";
 import BankConnections from "../BankConnections";
 import { bankReturnPending, useBankStatus } from "../bankConnection";
+import { bankTargets, wimmTargetBalance } from "../bankBalances";
 import RecurringIncomeManager from "../RecurringIncomeManager";
 import SettingsNavigation from "../SettingsNavigation";
 import { BlockInfo, Row } from "../ui";
@@ -43,7 +44,8 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
           window.scrollTo(0, 0);
         }}
       />
-      {settingsDetail === "banque" && <BankConnections />}
+      {settingsDetail === "banque" && <BankConnections targets={bankTargets(s, view.ps)}
+        wimmBalance={(target) => wimmTargetBalance(s, view.ps, view.personalOwnerId, target)} />}
       {settingsDetail === "notifications" && (
 !demoEnabled ? (
   <div data-tour="phone-notifications"><PhoneNotifications state={s} /></div>
