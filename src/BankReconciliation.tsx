@@ -5,7 +5,7 @@ import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, parseBa
   MAX_BANK_CSV_BYTES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankRow, type ReconciledRow } from "./bankImport";
 import { isLikelyBankTransfer, suggestedBulkMatches, suggestStatementCategories } from "./bankReview";
 import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
-import { bankCall, takeBankAutosync, useBankStatus, type BankSyncResult } from "./bankConnection";
+import { bankCall, refreshBankBalances, takeBankAutosync, useBankStatus, type BankSyncResult } from "./bankConnection";
 import "./bankReconciliation.css";
 
 export type BankDraft = Pick<Tx,"date"|"type"|"amount"|"description"|"account"|"category"|"incomeType"|"bankImportKey">;
@@ -104,7 +104,9 @@ export default function BankReconciliation({state,onImport}:Props){
     try{
       const start=bankSyncPeriodStart(chosen,today());
       const result=await bankCall<BankSyncResult>("sync",{scope:"household",from:start>accountStart?start:accountStart});
-      setSynced(result);showSynced(result,syncAccount);
+      // Le compte bancaire associé au compte Wimm choisi s'affiche en premier.
+      setSynced(result);showSynced(result,linked?.accounts.find(a=>a.target===account)?.uid||syncAccount);
+      void refreshBankBalances();
     }catch(e){setError(e instanceof Error?e.message:"Synchronisation impossible.");}
     finally{setSyncing(false);}
   }

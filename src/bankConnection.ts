@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import type { BankSyncScope, SyncedBankRow } from "./bankSync";
+import type { BankBalanceCheck, BankSyncScope, SyncedBankRow } from "./bankSync";
 
 /** Client de la connexion bancaire (lecture seule). Aucune donnée bancaire n'est
  * gardée dans le navigateur : les lignes reçues passent directement au rapprochement.
  */
 export type BankConnectionInfo = {
   scope: BankSyncScope; aspsp: string; validUntil: string; expired: boolean;
-  accounts: { uid: string; name: string }[];
+  /** target : compte Wimm suivi (id d'un compte du foyer, ou "personal"). */
+  accounts: { uid: string; name: string; target: string }[];
 };
 export type BankStatus = { enabled: boolean; connections: BankConnectionInfo[] };
 export type BankSyncResult = { aspsp: string; from: string; accounts: { uid: string; name: string; rows: SyncedBankRow[] }[] };
@@ -77,4 +78,33 @@ export function finishBankReturn() {
     : bankCall<{ aspsp: string }>("finish", { code, state });
   finishing.then(refreshBankStatus, () => undefined);
   return finishing;
+}
+
+/** Soldes bancaires des comptes associés, lus seulement lors d'une synchronisation.
+ * Le dernier relevé reste mémorisé sur l'appareil jusqu'à la synchro suivante.
+ */
+export type BankBalances = { checkedAt: string; balances: BankBalanceCheck[] };
+const BALANCES_KEY = "wimm-bank-balances";
+const balanceListeners = new Set<(b: BankBalances | null) => void>();
+function storedBalances(): BankBalances | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(BALANCES_KEY) || "null") as BankBalances | null;
+    return v && Array.isArray(v.balances) && typeof v.checkedAt === "string" ? v : null;
+  } catch { return null; }
+}
+export async function refreshBankBalances() {
+  const v = await bankCall<BankBalances>("balances").catch(() => null);
+  if (!v) return storedBalances();
+  try { localStorage.setItem(BALANCES_KEY, JSON.stringify(v)); } catch { /* facultatif */ }
+  balanceListeners.forEach(l => l(v));
+  return v;
+}
+export function useBankBalances(active: boolean): BankBalances | null {
+  const [value, setValue] = useState<BankBalances | null>(storedBalances);
+  useEffect(() => {
+    if (!active) return;
+    balanceListeners.add(setValue);
+    return () => { balanceListeners.delete(setValue); };
+  }, [active]);
+  return active ? value : null;
 }
