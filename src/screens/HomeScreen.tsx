@@ -28,9 +28,12 @@ export default function HomeScreen({ view }: { view: WimmView }) {
   // Synchro bancaire facultative : visible seulement si une banque est connectée au foyer.
   const bankStatus = useBankStatus();
   const bankLink = bankStatus.connections.find(c => c.scope === "household");
-  // Écart entre le solde réel d'un compte suivi et son solde dans Wimm : à signaler.
+  // Écart entre le solde réel d'un compte suivi (relevé à la dernière synchro) et son solde dans Wimm.
+  // L'association actuelle prime : un compte qui n'est plus suivi ne crée plus d'alerte.
   const bankBalances = useBankBalances(bankStatus.connections.some(c => c.accounts.some(a => a.target)));
-  const balanceGaps = bankBalances ? bankBalanceGaps(bankBalances.balances,
+  const followed = new Map(bankStatus.connections.flatMap(c => c.accounts).filter(a => a.target).map(a => [a.uid, a.target]));
+  const balanceGaps = bankBalances ? bankBalanceGaps(
+    bankBalances.balances.filter(c => followed.has(c.uid)).map(c => ({ ...c, target: followed.get(c.uid)! })),
     c => wimmTargetBalance(s, view.ps, view.personalOwnerId, c.target)) : [];
   const lowestPoint = monthBalancePoints.reduce(
     (min, p) => p.balance < min.balance ? p : min, monthBalancePoints[0],
@@ -185,7 +188,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
                   onClick={() => navigate(g.target === "personal" ? "personal" : wealth ? "wealth" : "bank")}>
                   <span className="ws-icon-tile is-warning" aria-hidden="true"><Bell size={20}/></span>
                   <span className="ws-row-main"><span className="ws-row-title">Solde différent de la banque · {g.name}</span>
-                    <span className="ws-row-sub">Banque {money(g.amount)} · Wimm {money(g.wimm)} · écart {money(g.gap)}</span></span>
+                    <span className="ws-row-sub">Banque {money(g.amount)} · Wimm {money(g.wimm)} · écart {money(g.gap)} · synchro du {dateLabel(bankBalances!.checkedAt.slice(0, 10))}</span></span>
                   {chevron}
                 </button>
               );

@@ -106,7 +106,7 @@ export default function BankReconciliation({state,onImport}:Props){
       const result=await bankCall<BankSyncResult>("sync",{scope:"household",from:start>accountStart?start:accountStart});
       // Le compte bancaire associé au compte Wimm choisi s'affiche en premier.
       setSynced(result);showSynced(result,linked?.accounts.find(a=>a.target===account)?.uid||syncAccount);
-      void refreshBankBalances(true);
+      void refreshBankBalances();
     }catch(e){setError(e instanceof Error?e.message:"Synchronisation impossible.");}
     finally{setSyncing(false);}
   }

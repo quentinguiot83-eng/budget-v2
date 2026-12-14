@@ -80,37 +80,31 @@ export function finishBankReturn() {
   return finishing;
 }
 
-/** Soldes bancaires des comptes associés. Une vérification au plus toutes les
- * 30 minutes (la banque limite le nombre de lectures), ou à la demande.
+/** Soldes bancaires des comptes associés, lus seulement lors d'une synchronisation.
+ * Le dernier relevé reste mémorisé sur l'appareil jusqu'à la synchro suivante.
  */
 export type BankBalances = { checkedAt: string; balances: BankBalanceCheck[] };
 const BALANCES_KEY = "wimm-bank-balances";
-let balancesCache: Promise<BankBalances | null> | null = null;
 const balanceListeners = new Set<(b: BankBalances | null) => void>();
 function storedBalances(): BankBalances | null {
   try {
-    const v = JSON.parse(sessionStorage.getItem(BALANCES_KEY) || "null") as BankBalances | null;
-    return v && Date.now() - Date.parse(v.checkedAt) < 30 * 60000 ? v : null;
+    const v = JSON.parse(localStorage.getItem(BALANCES_KEY) || "null") as BankBalances | null;
+    return v && Array.isArray(v.balances) && typeof v.checkedAt === "string" ? v : null;
   } catch { return null; }
 }
-export function refreshBankBalances(force = false) {
-  const stored = force ? null : storedBalances();
-  balancesCache = stored ? Promise.resolve(stored) : bankCall<BankBalances>("balances").then(v => {
-    try { sessionStorage.setItem(BALANCES_KEY, JSON.stringify(v)); } catch { /* facultatif */ }
-    return v;
-  }).catch(() => null);
-  balancesCache.then(v => balanceListeners.forEach(l => l(v)));
-  return balancesCache;
+export async function refreshBankBalances() {
+  const v = await bankCall<BankBalances>("balances").catch(() => null);
+  if (!v) return storedBalances();
+  try { localStorage.setItem(BALANCES_KEY, JSON.stringify(v)); } catch { /* facultatif */ }
+  balanceListeners.forEach(l => l(v));
+  return v;
 }
 export function useBankBalances(active: boolean): BankBalances | null {
-  const [value, setValue] = useState<BankBalances | null>(null);
+  const [value, setValue] = useState<BankBalances | null>(storedBalances);
   useEffect(() => {
     if (!active) return;
-    let live = true;
-    const listener = (v: BankBalances | null) => { if (live) setValue(v); };
-    balanceListeners.add(listener);
-    (balancesCache || refreshBankBalances()).then(listener);
-    return () => { live = false; balanceListeners.delete(listener); };
+    balanceListeners.add(setValue);
+    return () => { balanceListeners.delete(setValue); };
   }, [active]);
   return active ? value : null;
 }

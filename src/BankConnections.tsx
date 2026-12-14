@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Landmark } from "lucide-react";
 import { BANK_SYNC_SCOPE_LABELS, BANK_SYNC_SCOPES, type BankSyncScope } from "./bankSync";
-import { bankCall, bankReturnPending, finishBankReturn, refreshBankBalances, refreshBankStatus, useBankBalances, useBankStatus } from "./bankConnection";
+import { bankCall, bankReturnPending, finishBankReturn, refreshBankStatus, useBankBalances, useBankStatus } from "./bankConnection";
 import { money } from "./engine";
 
 /** Réglages → Connexion bancaire. Facultatif, lecture seule, réservé au propriétaire. */
@@ -50,7 +50,6 @@ export default function BankConnections({ targets, wimmBalance }: Props) {
     try {
       await bankCall("map", { scope, uid, target });
       await refreshBankStatus();
-      if (target) await refreshBankBalances(true);
     } catch (e) { setError(e instanceof Error ? e.message : "Association impossible."); }
     finally { setBusy(""); }
   }
