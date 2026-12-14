@@ -36,34 +36,25 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
 
       <section className="ws-card ws-hero" data-tour="projection-total" aria-label="Patrimoine estimé">
         <span className="ws-head-title">
-          <span className="ws-muted">Patrimoine estimé{horizon ? " jusqu’à " + horizon : ""}</span>
+          <span className="ws-muted">Patrimoine hors voyage{horizon ? " · " + horizon : ""}</span>
           <BlockInfo title="Comprendre les projections">
-          <p>
-            Départ : soldes actuels. Simulation à partir du mois
-            prochain, revenus et budgets variables constants, charges à
-            leurs dates réelles, fin des crédits respectée. Rendements
-            annuels effectifs convertis en taux mensuels. Intérêts sur
-            le solde d’ouverture, versements et projets en fin de mois.
-            La fiscalité configurée pour chaque compte patrimoine
-            est intégrée à la courbe nette. Les livrets fiscalisés
-            peuvent appliquer la fiscalité directement aux intérêts,
-            tandis que les placements comme le PEA peuvent appliquer
-            une taxation estimée sur la plus-value à la sortie.
-            L’inflation et les remboursements de prêts à recevoir
-            ne sont pas simulés. Les projets datés du mois courant ou en retard
-            sont placés au premier mois simulé.
-          </p>
-          <p>
-            Les sommes non affectées à un placement restent sur le compte courant
-            et sont incluses dans la courbe verte « Patrimoine hors voyage ».
-            L’épargne dédiée aux voyages est exclue des courbes de patrimoine
-            brut et après fiscalité ; elle reste visible sur sa propre courbe.
-            Les rendements sont des hypothèses, pas des garanties. Un
-            projet lié à un voyage est réduit des virements de
-            financement déjà effectués.
-          </p>
-<p>Les déficits ne sont pas automatiquement retirés de tes comptes d’épargne.</p></BlockInfo>
+            <p>Wimm part de tes soldes actuels et rejoue chaque mois, jusqu’à l’horizon choisi :</p>
+            <ul>
+              <li>tes revenus et tes dépenses restent ceux d’aujourd’hui ;</li>
+              <li>ton épargne est versée selon ta répartition, et chaque placement rapporte son rendement ;</li>
+              <li>les charges fixes, les crédits et les projets tombent à leur date.</li>
+            </ul>
+            <p><strong>Après fiscalité</strong> : ce qu’il resterait une fois les impôts estimés sur les intérêts et les plus-values.</p>
+            <p><strong>Épargne voyage</strong> : comptée à part, elle n’entre pas dans le patrimoine.</p>
+            <p>L’inflation n’est pas prise en compte. Ce sont des estimations, pas des garanties.</p>
+          </BlockInfo>
         </span>
+        <span className="ws-key projection-main-amount">{finalProjection ? projectionMoney(finalProjection.current + finalProjection.wealth) : "—"}</span>
+        <span className="ws-muted">Avant fiscalité estimée · comptes courants et placements</span>
+        <div className="ws-budget-split" data-tour="projection-split">
+          <div><span className="ws-muted">Après fiscalité</span><strong className="ws-figure">{finalProjection ? projectionMoney(finalProjection.current + finalProjection.wealthNet) : "—"}</strong></div>
+          <div><span className="ws-muted">Épargne voyage</span><strong className="ws-figure">{finalProjection ? projectionMoney(finalProjection.travel) : "—"}</strong></div>
+        </div>
         <div className="ws-projection-chart" data-tour="projection-chart">
           <Suspense fallback={<div className="chart-loading"/>}>
             <LazyProjectionInteractive points={projectionData}/>

@@ -64,12 +64,8 @@ export default function ProjectionInteractiveChart({ points }: { points: Project
         <button type="button" className="icon" aria-label="Période précédente" disabled={index <= 0}
           onClick={() => setSelection(Math.max(0, index - 1))}><ChevronLeft size={19}/></button>
         <div className="month-balance-chart-day-label" aria-live="polite">
-          <span className="ws-muted">{monthLabel(active.date)} · patrimoine hors voyage</span>
+          <span className="ws-muted">{monthLabel(active.date)}</span>
           <strong>{projectionMoney(active.patrimonyExcludingTravel)}</strong>
-          <span className="ws-muted">
-            {projectionMoney(active.patrimonyAfterTaxExcludingTravel)} après fiscalité
-            {showTravel ? " · " + projectionMoney(active.travel) + " voyage" : ""}
-          </span>
         </div>
         <button type="button" className="icon" aria-label="Période suivante" disabled={index >= data.length - 1}
           onClick={() => setSelection(Math.min(data.length - 1, index + 1))}><ChevronRight size={19}/></button>
