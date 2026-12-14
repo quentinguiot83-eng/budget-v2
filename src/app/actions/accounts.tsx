@@ -531,6 +531,28 @@ export function createAccountActions(ctx: WimmCore & BaseActions) {
       },
     );
   }
+  /** Paramètres d'un placement dans les Projections : part du revenu épargnée et rendement. */
+  function projectionAccount(account: Account) {
+    openForm("Projection · " + account.name, [
+      { ...field("allocation", "Part de ton épargne mensuelle (%)", account.allocation, "number",
+          "Sur les " + money(savingsBasis(s, month()).capacity) + " épargnés chaque mois."), min: 0, max: 100 },
+      { ...field("rate", "Rendement annuel estimé (%)", account.rate || 0, "number",
+          "Une hypothèse, pas une garantie."), step: "0.1", min: 0, max: 30 },
+    ], async (v) => {
+      const allocation = Number(v.allocation || 0), rate = Number(v.rate || 0);
+      if (!Number.isFinite(allocation) || allocation < 0 || allocation > 100) throw Error("La part doit être entre 0 et 100 %.");
+      if (!Number.isFinite(rate) || rate < 0 || rate > 30) throw Error("Le rendement doit être entre 0 et 30 %.");
+      await change((d) => {
+        const a = d.accounts.find((x) => x.id === account.id);
+        if (!a) throw Error("Compte introuvable.");
+        const others = d.accounts.filter((x) => x.id !== a.id && !["current", "personal"].includes(x.group) && !x.archived)
+          .reduce((n, x) => n + (Number(x.allocation) || 0), 0);
+        if (others + allocation > 100) throw Error("Les parts dépasseraient 100 % (déjà " + others + " % ailleurs).");
+        a.allocation = allocation;
+        a.rate = rate;
+      }, "Projection de " + account.name + " modifiée");
+    });
+  }
   function reviewAccountInterest(account: Account, year: number) {
     const previous = account.interestReviews?.[String(year)];
     const expected = previous?.expected ?? estimatedAnnualInterest(s, account, year);
@@ -789,7 +811,7 @@ export function createAccountActions(ctx: WimmCore & BaseActions) {
 
   return {
     editSharedCash, initialCurrentAccount, deleteAccount,
-    restoreArchivedAccount, editAccount, reconcileHouseholdAccounts, allocations,
+    restoreArchivedAccount, editAccount, reconcileHouseholdAccounts, allocations, projectionAccount,
     reviewAccountInterest, transferPersonal, transfer,
   };
 }

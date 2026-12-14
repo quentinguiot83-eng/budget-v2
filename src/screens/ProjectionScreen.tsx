@@ -1,4 +1,4 @@
-import { monthLabel, dateLabel, today } from "../engine";
+import { monthLabel, dateLabel, today, month, monthlyPlan } from "../engine";
 import { linkedConcrete } from "../projectGoals";
 import { projectionMoney } from "../projectionMoney";
 import ProjectionPageStyles from "../ProjectionPageStyles";
@@ -13,13 +13,16 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
   // Projets à venir : hypothèses, et projets concrets non rattachés à une hypothèse.
   const upcoming = (p: { date: string; settled: boolean }) => !p.settled && p.date >= today();
   const {
-    allocations, calc, editProject, editPlan, deletePlan, finalProjection, projectionData, s,
+    calc, editProject, editPlan, deletePlan, finalProjection, projectionAccount, projectionData, s,
     setYears, totals, years,
   } = view;
   const simulated = s.projects
     .filter((p) => upcoming(linkedConcrete(s, p) ?? p) && (p.plan || !p.linkedPlan))
     .sort((a, b) => a.date.localeCompare(b.date));
   const horizon = finalProjection ? monthLabel(finalProjection.date) : "";
+  // Placements réglables : part du revenu épargnée et rendement, compte par compte.
+  const placements = s.accounts.filter((a) => !["current", "personal"].includes(a.group) && !a.archived);
+  const plan = monthlyPlan(s, month());
   return (
     <div className="ws-stack wimm-projection projection-dashboard-v2">
       <ProjectionPageStyles/>
@@ -62,11 +65,10 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
 <p>Les déficits ne sont pas automatiquement retirés de tes comptes d’épargne.</p></BlockInfo>
         </span>
         <span className="ws-key projection-main-amount">{finalProjection ? projectionMoney(finalProjection.current + finalProjection.wealth) : "—"}</span>
-        <span className="ws-muted">Avant fiscalité estimée · comptes courants et placements</span>
-        <div className="ws-budget-split" data-tour="projection-split">
-          <div><span className="ws-muted">Après fiscalité</span><strong className="ws-figure">{finalProjection ? projectionMoney(finalProjection.current + finalProjection.wealthNet) : "—"}</strong></div>
-          <div><span className="ws-muted">Épargne voyage</span><strong className="ws-figure">{finalProjection ? projectionMoney(finalProjection.travel) : "—"}</strong></div>
-        </div>
+        {finalProjection && <span className="ws-muted" data-tour="projection-split">
+          {projectionMoney(finalProjection.current + finalProjection.wealthNet)} après fiscalité
+          {finalProjection.travel > 0 ? " · " + projectionMoney(finalProjection.travel) + " d’épargne voyage en plus" : ""}
+        </span>}
         <div className="ws-projection-chart" data-tour="projection-chart">
           <Suspense fallback={<div className="chart-loading"/>}>
             <LazyProjectionInteractive points={projectionData}/>
@@ -178,14 +180,21 @@ export default function ProjectionScreen({ view }: { view: WimmView }) {
           <summary className="ws-row">
             <span className="ws-icon-tile" aria-hidden="true"><SlidersHorizontal size={20}/></span>
             <span className="ws-row-main"><span className="ws-row-title">Paramètres de simulation</span>
-              <span className="ws-row-sub">Revenus, répartition, rendements</span></span>
+              <span className="ws-row-sub">Épargne et rendement de chaque placement</span></span>
             <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
           </summary>
           <div className="ws-disclosure-body">
-            <div className="ws-row"><span className="ws-row-main"><span className="ws-row-title">Revenus mensuels estimés</span></span><span className="ws-amount">{projectionMoney(s.income)}</span></div>
-            <div className="ws-row"><span className="ws-row-main"><span className="ws-row-title">Capacité d’épargne prévue</span></span><span className="ws-amount">{projectionMoney(totals.capacity)}</span></div>
-            <p className="ws-muted">La projection tient compte des comptes, rendements, charges et projets enregistrés. Les résultats sont des estimations, sans garantie.</p>
-            <button type="button" className="ws-pill is-solid" style={{ alignSelf: "flex-start" }} onClick={allocations}>Modifier la répartition</button>
+            <div className="ws-row"><span className="ws-row-main"><span className="ws-row-title">Revenus mensuels</span>
+              <span className="ws-row-sub">Modifiables dans Réglages → Revenus</span></span><span className="ws-amount">{projectionMoney(s.income)}</span></div>
+            <div className="ws-row"><span className="ws-row-main"><span className="ws-row-title">Épargne prévue</span></span><span className="ws-amount">{projectionMoney(totals.capacity)} / mois</span></div>
+            {placements.map((a) => (
+              <button type="button" className="ws-row" key={a.id} onClick={() => projectionAccount(a)}>
+                <span className="ws-row-main"><span className="ws-row-title">{a.name}</span>
+                  <span className="ws-row-sub">{a.allocation || 0} % de l’épargne · rendement {String(a.rate || 0).replace(".", ",")} %</span></span>
+                <span className="ws-amount">{projectionMoney(plan.amounts[a.id] || 0)} / mois</span>
+                <ChevronRight size={18} aria-hidden="true"/>
+              </button>
+            ))}
             <button type="button" className="ws-link" onClick={calc}><Info size={16} aria-hidden="true"/>Voir les calculs</button>
           </div>
         </details>
