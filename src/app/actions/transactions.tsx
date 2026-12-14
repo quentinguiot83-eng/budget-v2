@@ -1,6 +1,6 @@
 // Opérations : saisie, favoris, import bancaire, échéances, salaire, crédits et détail des transactions.
 // Extrait de useWimmApp.tsx : fonctions recréées à chaque rendu, comme avant.
-import { type BankRow, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
+import { type BankLink, type BankRow, applyBankLinks, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
 import type { BankDraft } from "../../BankReconciliation";
 import { revisePaymentPlan, removeCreditPlan } from "../../creditSchedules";
 import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, dues, matchDue, matchIncomeSource } from "../../engine";
@@ -45,12 +45,14 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
     setSheet(null);
   }
 
-  async function importBankDrafts(drafts: BankDraft[], sourceRows: BankRow[], accountId: string) {
-    if(!drafts.length||drafts.length>2500)throw Error("Sélection bancaire invalide.");
+  async function importBankDrafts(drafts: BankDraft[], sourceRows: BankRow[], accountId: string, links: BankLink[] = []) {
+    if((!drafts.length&&!links.length)||drafts.length>2500||links.length>2500)throw Error("Sélection bancaire invalide.");
     let linked=0;
     await change(d => {
       const target=d.accounts.find(a=>a.id===accountId&&!a.archived&&a.group==="current");
       if(!target)throw Error("Ce compte courant n’est plus disponible.");
+      // Correspondances confirmées d'abord : ces lignes ne seront plus reproposées.
+      applyBankLinks(d.transactions,sourceRows,accountId,links);
       const refreshed=reconcileBankRows(sourceRows,d.transactions,accountId);
       const eligible=new Map(refreshed.filter(r=>r.status!=="matched").map(r=>[r.key,r]));
       const used=new Set<string>();
@@ -76,7 +78,8 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
           ...(source?{incomeSource:source.id}:{}),
           ...(due?{dueKey:due.key,fixed:true,loanId:due.rule.loanId}:{})});
       }
-    }, "Rapprochement bancaire : "+drafts.length+" opération(s)"+(linked?" dont "+linked+" reconnue(s)":""));
+    }, "Rapprochement bancaire : "+drafts.length+" opération(s)"+(linked?" dont "+linked+" reconnue(s)":"")
+      +(links.length?", "+links.length+" correspondance(s) mémorisée(s)":""));
   }
 
   function duplicateTransaction(t: Tx) {

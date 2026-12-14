@@ -202,3 +202,26 @@ export function reconcileBankRows(rows:BankRow[], transactions:Tx[], account:str
       matches:(exactCounts.get(sig)||0)};
   });
 }
+
+export type BankLink = { transactionId: string; key: string };
+/** Mémorise qu'une opération déjà saisie dans Wimm correspond à une ligne du relevé :
+ * l'opération reçoit la clé de la ligne, qui sera « déjà présente » aux prochaines
+ * synchronisations au lieu d'être reproposée. Ne crée ni ne modifie aucun montant.
+ */
+export function applyBankLinks(transactions: Tx[], rows: BankRow[], account: string, links: BankLink[]): number {
+  const eligible = new Map(reconcileBankRows(rows, transactions, account)
+    .filter(r => r.status !== "matched").map(r => [r.key, r]));
+  const usedKeys = new Set<string>(), usedTx = new Set<string>();
+  for (const link of links) {
+    const row = eligible.get(link.key);
+    if (!row || usedKeys.has(link.key) || usedTx.has(link.transactionId))
+      throw Error("Une correspondance n’est plus valable. Actualise la comparaison.");
+    const tx = transactions.find(t => t.id === link.transactionId);
+    if (!tx || !findBankDuplicateCandidates(row, [tx], account).length)
+      throw Error("L’opération Wimm ne correspond plus à la ligne du relevé.");
+    if (tx.bankImportKey) throw Error("Cette opération Wimm est déjà rapprochée avec une autre ligne.");
+    tx.bankImportKey = link.key;
+    usedKeys.add(link.key); usedTx.add(link.transactionId);
+  }
+  return links.length;
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { AlertCircle, ArrowLeftRight, CheckCircle2, ChevronDown, FileSpreadsheet, RefreshCw, UploadCloud } from "lucide-react";
 import { today, money, type State, type Tx } from "./engine";
 import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, parseBankCsv, reconcileBankRows,
-  MAX_BANK_CSV_BYTES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankRow, type ReconciledRow } from "./bankImport";
+  MAX_BANK_CSV_BYTES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankLink, type BankRow, type ReconciledRow } from "./bankImport";
 import { isLikelyBankTransfer, suggestedBulkMatches, suggestStatementCategories } from "./bankReview";
 import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
 import { bankCall, refreshBankBalances, takeBankAutosync, useBankStatus, type BankSyncResult } from "./bankConnection";
@@ -10,7 +10,7 @@ import "./bankReconciliation.css";
 
 export type BankDraft = Pick<Tx,"date"|"type"|"amount"|"description"|"account"|"category"|"incomeType"|"bankImportKey">;
 type DuplicateDecision = { action: "skip"; transactionId: string } | { action: "import" };
-type Props={state:State;onImport:(drafts:BankDraft[],rows:BankRow[],account:string)=>Promise<void>};
+type Props={state:State;onImport:(drafts:BankDraft[],rows:BankRow[],account:string,links?:BankLink[])=>Promise<void>};
 const mappingLabels:{key:keyof CsvMapping;label:string}[]=[
   {key:"date",label:"Date"},{key:"description",label:"Libellé"},{key:"amount",label:"Montant signé"},
   {key:"debit",label:"Débit"},{key:"credit",label:"Crédit"},
@@ -84,6 +84,11 @@ export default function BankReconciliation({state,onImport}:Props){
   const bestMatches=useMemo(()=>suggestedBulkMatches(
     matched,candidatesByRow,state.transactions.filter(t=>t.account===account),duplicateChoices
   ),[matched,candidatesByRow,state.transactions,account,duplicateChoices]);
+  // Lignes reconnues comme déjà saisies dans Wimm : enregistrées avec l'import.
+  const links:BankLink[]=matched.flatMap(r=>{
+    const d=duplicateChoices[r.index];
+    return r.status==="possible"&&d?.action==="skip"?[{transactionId:d.transactionId,key:r.key}]:[];
+  });
   function effectiveCategory(row:ReconciledRow){return categoriesByRow[row.index]??suggestions[row.index]??"";}
   function resetPreview(){
     setRows([]);setSelected([]);setCategoriesByRow({});
@@ -185,7 +190,7 @@ export default function BankReconciliation({state,onImport}:Props){
     setConfirm(false);
   }
   async function importRows(){
-    if(busy||!confirm||!selection.length)return;
+    if(busy||!confirm||(!selection.length&&!links.length))return;
     setError("");setMessage("");
     const prepared:BankDraft[]=[];
     for(const r of selection){
@@ -200,9 +205,10 @@ export default function BankReconciliation({state,onImport}:Props){
     }
     setBusy(true);
     try{
-      await onImport(prepared,rows,account);
-      setMessage(prepared.length+" opération(s) enregistrée(s). Les lignes ont été rapprochées.");
-      setSelected([]);setConfirm(false);
+      await onImport(prepared,rows,account,links);
+      setMessage([prepared.length?prepared.length+" opération(s) enregistrée(s)":"",
+        links.length?links.length+" correspondance(s) mémorisée(s) : elles ne seront plus proposées":""].filter(Boolean).join(" · ")+".");
+      setSelected([]);setConfirm(false);setDuplicateChoices({});
     }catch(e){setError(e instanceof Error?e.message:"Import impossible.");}
     finally{setBusy(false);}
   }
@@ -368,6 +374,7 @@ export default function BankReconciliation({state,onImport}:Props){
       {visible<visibleRows.length&&<button className="secondary" type="button" onClick={()=>setVisible(v=>v+100)}>Afficher 100 lignes supplémentaires</button>}
       <div className="wimm-bank-confirm">
         <h3>3. Ajouter les opérations manquantes</h3>
+        {links.length>0 && <p className="muted">{links.length} correspondance(s) confirmée(s) seront mémorisées : ces lignes ne seront plus proposées aux prochaines synchronisations.</p>}
         <strong>{selected.length} sélectionnée(s) · {money(selection.filter(r=>r.type==="expense").reduce((n,r)=>n+r.amount,0))} de dépenses</strong>
         {selected.length>0 && <div className="wimm-bank-batch-category">
           <label>Appliquer une catégorie aux dépenses sélectionnées
@@ -380,10 +387,10 @@ export default function BankReconciliation({state,onImport}:Props){
             onClick={applyCategoryToSelection}>Appliquer</button>
         </div>}
         {unmatchedExpenses>0 && <p className="wimm-bank-category-alert" role="status">{unmatchedExpenses} dépense(s) sans catégorie. Utilise l’attribution groupée ou choisis la catégorie sur chaque ligne.</p>}
-        <label><input type="checkbox" checked={confirm} disabled={!selection.length||busy||unmatchedExpenses>0} onChange={e=>setConfirm(e.target.checked)}/>
+        <label><input type="checkbox" checked={confirm} disabled={(!selection.length&&!links.length)||busy||unmatchedExpenses>0} onChange={e=>setConfirm(e.target.checked)}/>
           J’ai vérifié les virements, les doublons et les catégories. Je confirme l’ajout des opérations sélectionnées.</label>
-        <button className="primary" type="button" disabled={!confirm||!selection.length||busy||unmatchedExpenses>0} onClick={()=>void importRows()}>
-          {busy?"Import en cours…":"Importer "+selected.length+" opération(s)"}
+        <button className="primary" type="button" disabled={!confirm||(!selection.length&&!links.length)||busy||unmatchedExpenses>0} onClick={()=>void importRows()}>
+          {busy?"Import en cours…":!selected.length&&links.length?"Mémoriser "+links.length+" correspondance(s)":"Importer "+selected.length+" opération(s)"+(links.length?" et mémoriser "+links.length+" correspondance(s)":"")}
         </button>
       </div>
     </section>}
