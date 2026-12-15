@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyState, type Account } from "./engine.ts";
-import { financialAnalysis, resolveAnalysisRange } from "./analysisDashboard.ts";
+import { financialAnalysis, monthlyFlows, resolveAnalysisRange } from "./analysisDashboard.ts";
 
 function fixture() {
   const state = emptyState();
@@ -100,4 +100,12 @@ test("custom date boundaries exclude transactions outside the window", () => {
   assert.equal(result.spent, 7000);
   assert.equal(result.variable, 7000);
   assert.equal(result.fixed, 0);
+});
+
+test("flux mensuels : revenus, dépenses voyages inclus et épargne, sans achats privés", () => {
+  const state = fixture();
+  const [sept, oct] = monthlyFlows(state, ["2025-09", "2025-10"]);
+  assert.deepEqual([sept.income, sept.spent, sept.savings], [0, 2500, 0]);
+  // 7 000 fixe + 4 000 courses + 3 000 et 2 000 vers perso + 6 000 voyage ; l'achat privé est exclu.
+  assert.deepEqual([oct.income, oct.spent, oct.savings], [50000, 22000, 10000]);
 });

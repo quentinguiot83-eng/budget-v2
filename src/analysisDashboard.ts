@@ -238,3 +238,22 @@ export function financialAnalysis(state: State, range: AnalysisRange, includeTra
 export function categoryAmount(c: FinancialCategory, kind: ExpenseKind) {
   return kind === "fixed" ? c.fixed : kind === "variable" ? c.variable : c.total;
 }
+
+export type MonthlyFlow = { name: string; label: string; income: number; spent: number; savings: number };
+
+/** Revenus reçus, dépenses (voyages inclus) et épargne versée, mois par mois. */
+export function monthlyFlows(state: State, months: string[]): MonthlyFlow[] {
+  const household = (accountId: string) => state.accounts.find(a => a.id === accountId)?.group !== "personal";
+  return months.map(m => {
+    const end = lastDate(m) > today() ? today() : lastDate(m);
+    const spent = includedExpenses(state, m + "-01", end).reduce((sum, e) => sum + e.amount, 0);
+    const inMonth = state.transactions.filter(t => t.date.slice(0, 7) === m && t.date <= today() && household(t.account));
+    return {
+      name: m,
+      label: monthLabel(m),
+      income: inMonth.filter(t => t.type === "income").reduce((sum, t) => sum + t.amount, 0),
+      spent,
+      savings: inMonth.filter(t => isSavingsTransfer(state, t)).reduce((sum, t) => sum + t.amount, 0),
+    };
+  });
+}
