@@ -1,4 +1,4 @@
-import { isSavingsTransfer, month, monthLabel, shiftMonth, today, type State } from "./engine";
+import { expenseBudgetMonth, incomeBudgetMonth, isSavingsTransfer, month, monthLabel, savingsBudgetMonth, shiftMonth, today, type State, type Tx } from "./engine";
 
 export type DashboardMode = "1" | "3" | "6" | "12" | "year" | "custom";
 export type ExpenseKind = "all" | "fixed" | "variable";
@@ -21,6 +21,7 @@ type Expense = {
   id: string;
   amount: number;
   kind: "fixed" | "variable" | "travel";
+  budgetMonth?: string;
 };
 
 export type FinancialCategory = {
@@ -119,13 +120,23 @@ export function resolveAnalysisRange(
   };
 }
 
-function includedExpenses(state: State, start: string, end: string): Expense[] {
+/** Mois budgétaires couverts : null pour une période en dates libres. */
+type BudgetMonths = { from: string; to: string } | null;
+const inBudgetMonths = (months: NonNullable<BudgetMonths>, m: string) => m >= months.from && m <= months.to;
+
+function includedExpenses(state: State, start: string, end: string, months: BudgetMonths = null): Expense[] {
   const groups = new Map(state.accounts.map(a => [a.id, a.group]));
   const personalCategory = new Map(state.accounts.map(a => [a.id, a.personalCategory || ""]));
   const entries: Expense[] = [];
   for (const t of state.transactions) {
-    if (t.date < start || t.date > end || t.date > today()) continue;
+    if (t.date > today()) continue;
     if (groups.get(t.account) === "personal") continue;
+    // Comme l'accueil : un virement vers un budget perso compte pour le mois
+    // qu'il finance ; les achats suivent leur date bancaire.
+    const inPeriod = months && t.type === "personal_transfer"
+      ? inBudgetMonths(months, expenseBudgetMonth(t))
+      : t.date >= start && t.date <= end;
+    if (!inPeriod) continue;
     if (t.type === "expense") {
       entries.push({
         date: t.date,
@@ -140,6 +151,7 @@ function includedExpenses(state: State, start: string, end: string): Expense[] {
         id: t.category || personalCategory.get(t.to || "") || "__uncategorized",
         amount: t.amount,
         kind: "variable",
+        ...(months && t.type === "personal_transfer" ? { budgetMonth: expenseBudgetMonth(t) } : {}),
       });
     }
   }
@@ -166,8 +178,13 @@ export function financialAnalysis(state: State, range: AnalysisRange, includeTra
   names.set("__travel", "Voyages");
   names.set("__uncategorized", "Sans catégorie");
   const empty = { fixed: 0, variable: 0, travel: 0, spent: 0, categories: new Map() };
-  const currentEntries = range.valid ? includedExpenses(state, range.start, range.end) : [];
-  const previousEntries = range.valid ? includedExpenses(state, range.previousStart, range.previousEnd) : [];
+  // Période en mois entiers : revenus, épargne et budgets perso suivent le mois
+  // budgétaire, comme l'accueil et le bilan (le salaire du 27 finance le mois suivant).
+  const months: BudgetMonths = range.valid && range.fullMonthBudgets ? { from: range.startMonth, to: range.endMonth } : null;
+  const previousMonths: BudgetMonths = months
+    ? { from: range.previousStart.slice(0, 7), to: range.previousEnd.slice(0, 7) } : null;
+  const currentEntries = range.valid ? includedExpenses(state, range.start, range.end, months) : [];
+  const previousEntries = range.valid ? includedExpenses(state, range.previousStart, range.previousEnd, previousMonths) : [];
   const current = range.valid ? aggregate(currentEntries, includeTravel) : empty;
   const previous = range.valid ? aggregate(previousEntries, includeTravel) : empty;
   // Inclure aussi les catégories absentes de la période courante pour
@@ -185,12 +202,12 @@ export function financialAnalysis(state: State, range: AnalysisRange, includeTra
     };
   }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "fr"));
 
-  const currentTransactions = state.transactions.filter(t =>
-    range.valid && t.date >= range.start && t.date <= range.end &&
-    t.date <= today() && state.accounts.find(a => a.id === t.account)?.group !== "personal");
-  const income = currentTransactions.filter(t => t.type === "income")
+  const inRange = (t: Tx, budgetMonth: string) => range.valid && t.date <= today() &&
+    state.accounts.find(a => a.id === t.account)?.group !== "personal" &&
+    (months ? inBudgetMonths(months, budgetMonth) : t.date >= range.start && t.date <= range.end);
+  const income = state.transactions.filter(t => t.type === "income" && inRange(t, incomeBudgetMonth(t)))
     .reduce((sum, t) => sum + t.amount, 0);
-  const savings = currentTransactions.filter(t => isSavingsTransfer(state, t))
+  const savings = state.transactions.filter(t => isSavingsTransfer(state, t) && inRange(t, savingsBudgetMonth(t)))
     .reduce((sum, t) => sum + t.amount, 0);
 
   // Pour un mois ou une courte période, afficher des intervalles de 7 jours.
@@ -211,8 +228,9 @@ export function financialAnalysis(state: State, range: AnalysisRange, includeTra
     }
     for (const entry of currentEntries) {
       if (entry.kind === "travel" && !includeTravel) continue;
-      const weekIndex = Math.floor((dayCount(range.start, entry.date) - 1) / 7);
-      const key = weekly ? addDays(range.start, weekIndex * 7) : entry.date.slice(0, 7);
+      const day = entry.date < range.start ? range.start : entry.date > range.end ? range.end : entry.date;
+      const weekIndex = Math.floor((dayCount(range.start, day) - 1) / 7);
+      const key = weekly ? addDays(range.start, weekIndex * 7) : (entry.budgetMonth ?? entry.date.slice(0, 7));
       const bucket = buckets.get(key);
       if (!bucket) continue;
       bucket[entry.kind] += entry.amount;
@@ -241,19 +259,23 @@ export function categoryAmount(c: FinancialCategory, kind: ExpenseKind) {
 
 export type MonthlyFlow = { name: string; label: string; income: number; spent: number; savings: number };
 
-/** Revenus reçus, dépenses (voyages inclus) et épargne versée, mois par mois. */
+/**
+ * Revenus, dépenses du foyer (hors voyages) et épargne, mois par mois, avec les
+ * mêmes règles que l'accueil : revenus et épargne au mois budgétaire.
+ */
 export function monthlyFlows(state: State, months: string[]): MonthlyFlow[] {
   const household = (accountId: string) => state.accounts.find(a => a.id === accountId)?.group !== "personal";
   return months.map(m => {
     const end = lastDate(m) > today() ? today() : lastDate(m);
-    const spent = includedExpenses(state, m + "-01", end).reduce((sum, e) => sum + e.amount, 0);
-    const inMonth = state.transactions.filter(t => t.date.slice(0, 7) === m && t.date <= today() && household(t.account));
+    const spent = includedExpenses(state, m + "-01", end, { from: m, to: m })
+      .filter(e => e.kind !== "travel").reduce((sum, e) => sum + e.amount, 0);
+    const known = state.transactions.filter(t => t.date <= today() && household(t.account));
     return {
       name: m,
       label: monthLabel(m),
-      income: inMonth.filter(t => t.type === "income").reduce((sum, t) => sum + t.amount, 0),
+      income: known.filter(t => t.type === "income" && incomeBudgetMonth(t) === m).reduce((sum, t) => sum + t.amount, 0),
       spent,
-      savings: inMonth.filter(t => isSavingsTransfer(state, t)).reduce((sum, t) => sum + t.amount, 0),
+      savings: known.filter(t => isSavingsTransfer(state, t) && savingsBudgetMonth(t) === m).reduce((sum, t) => sum + t.amount, 0),
     };
   });
 }

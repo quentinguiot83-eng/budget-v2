@@ -26,8 +26,8 @@ export default function AnalysisDashboard({ state, selectedMonth }: { state: Sta
   const [customEnd, setCustomEnd] = useState(() => anchorStart === month() ? today() : dateAt(anchorStart, 31));
   const [showAll, setShowAll] = useState(false);
   const range = useMemo(() => resolveAnalysisRange(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
-  // Les voyages sont une ligne comme les autres dans la répartition.
-  const analysis = useMemo(() => financialAnalysis(state, range, true), [state, range]);
+  // Comme l'accueil : les dépenses du foyer sont hors voyages ; les voyages sont rappelés à part.
+  const analysis = useMemo(() => financialAnalysis(state, range, false), [state, range]);
   const flowMonths = useMemo(() => {
     if (!range.valid) return [];
     const months: string[] = [];
@@ -123,6 +123,9 @@ export default function AnalysisDashboard({ state, selectedMonth }: { state: Sta
             </div>
           );
         }) : <p className="ws-muted ws-empty">Aucune dépense sur la période.</p>}
+        {analysis.travel > 0 && (
+          <p className="ws-muted analysis-v2-travel">Voyages sur la période : <strong>{money(analysis.travel)}</strong> · non compris dans les dépenses du foyer</p>
+        )}
         {categories.length > 6 && (
           <button type="button" className="ws-link analysis-v2-more" onClick={() => setShowAll(v => !v)}>
             {showAll ? "Afficher moins" : "Voir les " + categories.length + " catégories"}
