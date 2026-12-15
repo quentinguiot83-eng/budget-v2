@@ -2,7 +2,7 @@
 // Extrait de useWimmApp.tsx : fonctions recréées à chaque rendu, comme avant.
 import { categoryUsage, deleteArchivedCategory, categoryReplacements } from "../../categoryDeletion";
 import { CategoryGlyph } from "../../CategoryGlyph";
-import { type Category, uid, euro, budget, month, consecutiveBudgetOverruns, personalBudgetEnvelope, personalEnvelope, dateLabel, today, money, monthLabel, isSavingsTransfer, savingsBudgetMonth, savingsBasis } from "../../engine";
+import { type Category, uid, euro, budget, month, consecutiveBudgetOverruns, personalBudgetEnvelope, personalEnvelope, dateLabel, today, money, monthLabel, isSavingsTransfer, savingsBudgetMonth, savingsBasis, monthBudgetBalance } from "../../engine";
 import type { InlineChoiceCreator, QuickCategoryDraft } from "../../InlineCategoryCreator";
 import { projectionMoney } from "../../projectionMoney";
 import SwipeActions from "../../SwipeActions";
@@ -325,25 +325,22 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
     </div>;
   }
   function availableInfoButton() {
-    const a = availableThisMonth;
+    const b = monthBudgetBalance(s, selectedMonth);
     return (<button type="button" className="ws-info" aria-label="Informations : Balance prévisionnelle du mois" onClick={() => explain(
             "Calcul de la balance prévisionnelle du mois",
             <>
-              <p className="calc-note" style={{ marginTop: 0 }}>Ce qu’il restera sur tes comptes courants le {dateLabel(a.end)} si le mois se passe comme prévu.</p>
+              <p className="calc-note" style={{ marginTop: 0 }}>Ce qu’il reste de tes revenus de {monthLabel(selectedMonth)} une fois toutes les dépenses du mois comptées : celles déjà faites, celles à venir et ce qui reste dans les budgets.</p>
               <div className="calc-list">
-                {calcLine("Sur tes comptes aujourd’hui", a.cash, 0)}
-                {a.remainingIncome > 0 && calcLine("Revenus encore attendus", a.remainingIncome, 1)}
-                {a.futureIncome > 0 && calcLine("Revenu déjà daté", a.futureIncome, 1, "Même s’il finance un autre mois")}
-                {a.fixed + a.committed > 0 && calcLine("Charges à venir", a.fixed + a.committed, -1, "Fixes, crédits, paiements programmés")}
-                {a.variableRemaining > 0 && calcLine("Budgets du quotidien restants", a.variableRemaining, -1)}
-                {a.savings > 0 && calcLine("Épargne à verser", a.savings, -1)}
-                {a.projectReserve > 0 && calcLine("Projets à financer", a.projectReserve, -1)}
+                {calcLine("Revenus du mois", b.income, 1, "Prévus, ou reçus s’ils sont plus élevés")}
+                {calcLine("Dépenses déjà faites", b.spent, -1)}
+                {calcLine("Dépenses à venir", b.upcoming, -1, "Échéances pas encore payées")}
+                {calcLine("Budget restant", b.budgetRemaining, -1, "Reste à dépenser dans les budgets du quotidien")}
               </div>
-              <div className={"calc-total" + (a.available < 0 ? " is-negative" : "")}>
+              <div className={"calc-total" + (b.balance < 0 ? " is-negative" : "")}>
                 <span>Balance prévisionnelle</span>
-                <strong className={a.available < 0 ? "negative-money" : "positive-money"}>{money(a.available)}</strong>
+                <strong className={b.balance < 0 ? "negative-money" : "positive-money"}>{money(b.balance)}</strong>
               </div>
-              <p className="calc-note">Ce chiffre ne bouge pas quand ce qui est prévu arrive (salaire, facture, épargne) : seul un imprévu le fait varier.</p>
+              <p className="calc-note">L’épargne n’y est pas déduite. La balance baisse seulement en cas d’imprévu : dépassement de budget, dépense hors budget ou revenu plus faible.</p>
             </>,
           )}><Info size={17} /></button>);
   }
