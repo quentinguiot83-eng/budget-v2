@@ -329,18 +329,18 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
     return (<button type="button" className="ws-info" aria-label="Informations : Balance prévisionnelle du mois" onClick={() => explain(
             "Calcul de la balance prévisionnelle du mois",
             <>
-              <p className="calc-note" style={{ marginTop: 0 }}>Ce qu’il reste de tes revenus de {monthLabel(selectedMonth)} une fois les dépenses et l’épargne du mois comptées.</p>
+              <p className="calc-note" style={{ marginTop: 0 }}>Ce qu’il reste de tes revenus de {monthLabel(selectedMonth)} une fois toutes les dépenses du mois comptées : celles déjà faites, celles à venir et ce qui reste dans les budgets.</p>
               <div className="calc-list">
                 {calcLine("Revenus du mois", b.income, 1, "Prévus, ou reçus s’ils sont plus élevés")}
-                {b.fixed > 0 && calcLine("Charges fixes", b.fixed, -1, "Fixes, crédits, abonnements du mois")}
-                {calcLine("Budgets du quotidien", b.variable, -1, b.overspent > 0 ? "Dont " + money(b.overspent) + " de dépassement" : undefined)}
-                {b.savings > 0 && calcLine("Épargne du mois", b.savings, -1)}
+                {calcLine("Dépenses déjà faites", b.spent, -1)}
+                {calcLine("Dépenses à venir", b.upcoming, -1, "Échéances pas encore payées")}
+                {calcLine("Budget restant", b.budgetRemaining, -1, "Reste à dépenser dans les budgets du quotidien")}
               </div>
               <div className={"calc-total" + (b.balance < 0 ? " is-negative" : "")}>
                 <span>Balance prévisionnelle</span>
                 <strong className={b.balance < 0 ? "negative-money" : "positive-money"}>{money(b.balance)}</strong>
               </div>
-              <p className="calc-note">Elle ne bouge pas quand ce qui est prévu arrive (salaire, facture, épargne) : seul un imprévu la fait varier, comme un budget dépassé ou un revenu différent.</p>
+              <p className="calc-note">L’épargne n’y est pas déduite. La balance baisse seulement en cas d’imprévu : dépassement de budget, dépense hors budget ou revenu plus faible.</p>
             </>,
           )}><Info size={17} /></button>);
   }

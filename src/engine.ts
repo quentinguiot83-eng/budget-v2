@@ -1097,31 +1097,45 @@ export function monthEndAvailable(s: State, m: string = month()): {
 /**
  * Balance prévisionnelle du mois : revenus du mois − (dépenses du mois + épargne).
  * Revenus : l'estimation habituelle, ou ce qui est réellement reçu pour ce mois
- * si c'est plus. Dépenses : charges fixes du mois et budgets du quotidien, un
- * budget dépassé comptant pour ce qui a été réellement dépensé. Épargne : l'objectif
- * du mois (ou ce qui a été versé s'il est plus élevé, ou si le mois est déclaré fait).
- * Elle ne bouge pas quand ce qui est prévu arrive ; un imprévu la fait varier.
+ * si c'est plus. On retire les dépenses déjà faites, les dépenses à venir
+ * (échéances non payées, dépenses datées plus tard dans le mois) et ce qui reste
+ * dans les budgets du quotidien. L'épargne n'y est pas déduite.
  */
 export function monthBudgetBalance(s: State, m: string = month()) {
   const monthly = stats(s, m);
-  const household = (t: Tx) => s.accounts.find((a) => a.id === t.account)?.group !== "personal";
+  const household = (accountId: string) => s.accounts.find((a) => a.id === accountId)?.group !== "personal";
   const received = s.transactions.filter((t) =>
-    t.type === "income" && incomeBudgetMonth(t) === m && household(t),
+    t.type === "income" && incomeBudgetMonth(t) === m && household(t.account),
   ).reduce((sum, t) => sum + t.amount, 0);
   const income = Math.max(monthly.plannedIncome, received);
-  const fixed = monthly.fixed;
-  // Dépassements des budgets du foyer (hors comptes personnels, qui ont leur enveloppe).
-  const overspent = s.categories.reduce((sum, c) => {
+  // Dépenses déjà faites : celles affichées dans le bloc « Dépenses » de l'accueil.
+  const spent = monthly.spending;
+  // Dépenses à venir : échéances du mois pas encore payées et dépenses saisies
+  // avec une date future dans le mois.
+  const upcomingDues = monthly.scheduled.filter((d) => !d.paid)
+    .reduce((sum, d) => sum + d.rule.amount, 0);
+  const upcomingTx = s.transactions.filter((t) =>
+    t.type === "expense" && !t.trip && month(t.date) === m && t.date > today() && household(t.account),
+  ).reduce((sum, t) => sum + t.amount, 0);
+  const upcoming = upcomingDues + upcomingTx;
+  // Budget restant : ce qui reste à dépenser dans chaque budget du quotidien
+  // (un budget dépassé ne compte pas en négatif : le dépassement est déjà
+  // dans les dépenses faites).
+  let householdBudgets = 0;
+  const householdRemaining = s.categories.reduce((sum, c) => {
     if (c.personalOwner || personalAccountForCategory(s, c.id)) return sum;
-    const spent = s.transactions.filter((t) =>
-      t.type === "expense" && t.category === c.id && !t.trip && !t.fixed && month(t.date) === m && household(t),
+    const planned = budget(c, m);
+    householdBudgets += planned;
+    const used = s.transactions.filter((t) =>
+      t.type === "expense" && t.category === c.id && !t.trip && !t.fixed && month(t.date) === m && household(t.account),
     ).reduce((n, t) => n + t.amount, 0);
-    return sum + Math.max(0, spent - budget(c, m));
+    return sum + Math.max(0, planned - used);
   }, 0);
-  const variable = monthly.variable + overspent;
-  const target = Object.values(monthlyPlan(s, m).amounts).reduce((sum, n) => sum + n, 0);
-  const savings = (s.savingDoneMonths ?? []).includes(m) ? monthly.saved : Math.max(target, monthly.saved);
-  return { income, fixed, variable, overspent, savings, balance: income - fixed - variable - savings };
+  // Enveloppes personnelles : restant = enveloppes du mois − virements déjà faits.
+  const personalPlanned = Math.max(0, monthly.variable - householdBudgets);
+  const personalSent = monthly.tx.filter(isPersonalBudgetExpense).reduce((n, t) => n + t.amount, 0);
+  const budgetRemaining = householdRemaining + Math.max(0, personalPlanned - personalSent);
+  return { income, spent, upcoming, budgetRemaining, balance: income - spent - upcoming - budgetRemaining };
 }
 
 // kind « budget » : part estimée d'un budget variable restant, répartie sur

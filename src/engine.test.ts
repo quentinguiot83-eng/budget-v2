@@ -1608,23 +1608,30 @@ test("projection quotidienne : l'épargne part le jour du salaire qui la finance
   const firstProjected = current.find((p) => !p.real);
   if (firstProjected && due > 0) assert.ok(firstProjected.items.some((i) => i.title === "Épargne du mois à verser" && i.amount === -due));
 });
-test("balance prévisionnelle : revenus du mois − (dépenses + épargne)", () => {
+test("balance prévisionnelle : revenus − (dépenses faites + à venir + budget restant)", () => {
   const s = fixture();
   const m = month();
-  // 4 000 € de revenus, 400 € de courses, 50 % épargnés (1 800 €) : il reste 1 800 €.
-  s.accounts[1].allocation = 50;
+  // 4 000 € de revenus, 400 € de courses à dépenser : il reste 3 600 €.
   let b = monthBudgetBalance(s, m);
   assert.equal(b.income, 400000);
-  assert.equal(b.variable, 40000);
-  assert.equal(b.savings, 180000);
-  assert.equal(b.balance, 180000);
-  // Ce qui est prévu ne la fait pas bouger : courses dans le budget, salaire reçu au montant prévu.
+  assert.equal(b.spent, 0);
+  assert.equal(b.budgetRemaining, 40000);
+  assert.equal(b.balance, 360000);
+  // Des courses dans le budget et le salaire prévu ne la font pas bouger.
   s.transactions.push({ id: "c", type: "expense", amount: 30000, date: today(), category: "food", account: "current", description: "Courses" });
   s.transactions.push({ id: "sal", type: "income", amount: 400000, date: today(), budgetMonth: m, incomeType: "Salaire", account: "current", description: "Salaire" });
-  assert.equal(monthBudgetBalance(s, m).balance, 180000);
-  // Un imprévu la fait varier : dépassement de 150 € sur les courses.
+  b = monthBudgetBalance(s, m);
+  assert.equal(b.spent, 30000);
+  assert.equal(b.budgetRemaining, 10000);
+  assert.equal(b.balance, 360000);
+  // Un dépassement de 150 € la fait baisser d'autant.
   s.transactions.push({ id: "c2", type: "expense", amount: 25000, date: today(), category: "food", account: "current", description: "Courses" });
   b = monthBudgetBalance(s, m);
-  assert.equal(b.overspent, 15000);
-  assert.equal(b.balance, 165000);
+  assert.equal(b.budgetRemaining, 0);
+  assert.equal(b.balance, 345000);
+  // Une échéance pas encore payée compte dans les dépenses à venir.
+  s.rules.push({ id: "box", name: "Box", category: "food", account: "current", amount: 3000, start: m + "-28", interval: 1, count: 0, kind: "fixed" });
+  b = monthBudgetBalance(s, m);
+  assert.equal(b.upcoming, 3000);
+  assert.equal(b.balance, 342000);
 });

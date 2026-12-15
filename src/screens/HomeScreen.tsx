@@ -40,7 +40,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
   );
 
   const showAvailable = selectedMonth >= month() && !!current;
-  // Balance du mois : revenus − (dépenses + épargne).
+  // Balance du mois : revenus − (dépenses faites + à venir + budget restant).
   const available = monthBudgetBalance(s, selectedMonth).balance;
   // Trésorerie en fin de mois (comptes courants) : sert à l'alerte « solde insuffisant ».
   const cashEnd = availableThisMonth.available;
