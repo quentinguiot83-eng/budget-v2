@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Send, Sparkles } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Send, Sparkles } from "lucide-react";
 import { dateAt, money, month, monthLabel, shiftMonth, today, withTrackingStart, type State } from "./engine";
 import { financialAnalysis, monthlyFlows, resolveAnalysisRange, type DashboardMode } from "./analysisDashboard";
 
@@ -48,6 +48,22 @@ export default function AnalysisDashboard({ state: fullState, selectedMonth }: {
     const next = shiftMonth(a, dir * step);
     return next > month() ? month() : next;
   });
+  // Détail des voyages : par voyage, puis par compte débité.
+  const travelDetail = useMemo(() => {
+    if (!range.valid) return [];
+    const trips = new Map<string, { id: string; name: string; total: number; accounts: Map<string, number> }>();
+    for (const t of state.transactions) {
+      if (t.type !== "expense" || !t.trip || t.date < range.start || t.date > range.end || t.date > today()) continue;
+      const account = state.accounts.find(a => a.id === t.account);
+      if (!account || account.group === "personal") continue;
+      const trip = trips.get(t.trip) ?? { id: t.trip, name: state.trips.find(x => x.id === t.trip)?.name?.trim() || "Voyage supprimé", total: 0, accounts: new Map() };
+      trip.total += t.amount;
+      trip.accounts.set(account.name, (trip.accounts.get(account.name) ?? 0) + t.amount);
+      trips.set(t.trip, trip);
+    }
+    return Array.from(trips.values()).sort((a, b) => b.total - a.total)
+      .map(t => ({ ...t, accounts: Array.from(t.accounts, ([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount) }));
+  }, [state, range]);
   const categories = analysis.categories.filter(c => c.total > 0 || c.previous > 0);
   const visible = showAll ? categories : categories.slice(0, 6);
   const change = analysis.previousSpent > 0 ? (analysis.spent - analysis.previousSpent) / analysis.previousSpent * 100 : null;
@@ -126,7 +142,15 @@ export default function AnalysisDashboard({ state: fullState, selectedMonth }: {
           );
         }) : <p className="ws-muted ws-empty">Aucune dépense sur la période.</p>}
         {analysis.travel > 0 && (
-          <p className="ws-muted analysis-v2-travel">Voyages sur la période : <strong>{money(analysis.travel)}</strong> · non compris dans les dépenses du foyer</p>
+          <details className="analysis-v2-travel">
+            <summary className="ws-muted">Voyages sur la période : <strong>{money(analysis.travel)}</strong> · non compris dans les dépenses du foyer <ChevronDown size={15} aria-hidden="true" /></summary>
+            {travelDetail.map(trip => (
+              <div className="analysis-v2-travel-trip" key={trip.id}>
+                <span className="ws-budget-foot"><span className="ws-row-title">{trip.name}</span><strong>{money(trip.total)}</strong></span>
+                {trip.accounts.map(a => <span className="ws-budget-foot ws-muted" key={a.name}><span>Payé depuis {a.name}</span><span>{money(a.amount)}</span></span>)}
+              </div>
+            ))}
+          </details>
         )}
         {categories.length > 6 && (
           <button type="button" className="ws-link analysis-v2-more" onClick={() => setShowAll(v => !v)}>

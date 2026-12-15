@@ -143,3 +143,8 @@
 .app .analysis-v2-legend i.is-savings { background: var(--action, var(--accent-deep)); }
 .app .analysis-v2-chart { height: 220px; }
 .app .analysis-v2-travel { margin: 0; padding: 12px 0; font-size: var(--ws-fs-small); border-top: 1px solid var(--border); }
+.app .analysis-v2-travel summary { cursor: pointer; list-style: none; }
+.app .analysis-v2-travel summary::-webkit-details-marker { display: none; }
+.app .analysis-v2-travel summary svg { vertical-align: middle; transition: transform .2s; }
+.app .analysis-v2-travel[open] summary svg { transform: rotate(180deg); }
+.app .analysis-v2-travel-trip { display: grid; gap: 4px; padding: 10px 0 0; font-size: var(--ws-fs-small); }
