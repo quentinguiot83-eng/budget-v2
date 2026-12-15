@@ -33,6 +33,8 @@ import {
   savingsBasis,
   monthLabel,
   monthBudgetBalance,
+  withTrackingStart,
+  consecutiveBudgetOverruns,
 } from "./engine";
 import {
   personalProjection,
@@ -1634,4 +1636,23 @@ test("balance prévisionnelle : revenus − (dépenses faites + à venir + budge
   b = monthBudgetBalance(s, m);
   assert.equal(b.upcoming, 3000);
   assert.equal(b.balance, 342000);
+});
+
+test("début du suivi : les mois d'avant sont ignorés par l'analyse, pas par les soldes", () => {
+  const s = fixture();
+  s.transactions.push(
+    { id: "oct", type: "expense", amount: 5000, date: "2026-10-12", category: "food", account: "current", description: "Octobre incomplet" },
+    { id: "sal-nov", type: "income", incomeType: "Salaire", budgetMonth: "2026-11", amount: 400000, date: "2026-10-27", account: "current", description: "Salaire de novembre" },
+    { id: "nov", type: "expense", amount: 3000, date: "2026-11-03", category: "food", account: "current", description: "Novembre" },
+  );
+  assert.equal(withTrackingStart(s), s);
+  s.trackingStart = "2026-11";
+  const ids = withTrackingStart(s).transactions.map(t => t.id);
+  assert.ok(!ids.includes("oct"));
+  assert.ok(ids.includes("sal-nov"), "le salaire versé fin octobre finance novembre");
+  assert.ok(ids.includes("nov"));
+  // Le foyer complet n'est pas modifié : les soldes gardent l'opération d'octobre.
+  assert.ok(s.transactions.some(t => t.id === "oct"));
+  // Pas d'alerte « deux mois de suite » quand le mois de comparaison est avant le suivi.
+  assert.deepEqual(consecutiveBudgetOverruns(s, "2026-12"), []);
 });

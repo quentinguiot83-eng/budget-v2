@@ -44,7 +44,7 @@ export function buildView(app: ReadyApp) {
   const recordedMonths = [...new Set([month(), ...s.accounts.map(a=>month(a.date)),
     ...s.transactions.map(t=>month(t.date)), ...(ps.account?[month(ps.account.date)]:[]),
     ...ps.transactions.map(t=>month(t.date)), ...s.trips.map(t=>month(t.start))])]
-    .filter(m=>m<=month()).sort();
+    .filter(m=>m<=month()&&(!s.trackingStart||m>=s.trackingStart||m===month())).sort();
   const previousRecordedMonth = [...recordedMonths].reverse().find(m=>m<selectedMonth);
   const nextRecordedMonth = recordedMonths.find(m=>m>selectedMonth);
   const moveViewingMonth = (dir:-1|1) => {

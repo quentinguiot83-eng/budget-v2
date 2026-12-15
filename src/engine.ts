@@ -307,6 +307,11 @@ export type State = {
 
   salaryBudget?: "current" | "next";
 
+  /** Premier mois suivi (AAAA-MM) : les mois précédents, saisis partiellement,
+   * sont ignorés par l'analyse, les bilans et les alertes. Les soldes, eux,
+   * gardent toutes les opérations. */
+  trackingStart?: string;
+
   salaryReminder?: boolean;
 
   salaryReceivedMonths?: string[];
@@ -1575,6 +1580,21 @@ export function monthlySavings(s: State, m: string) {
 export function isPersonalBudgetExpense(t: Tx) {
   return t.type === "personal_transfer" && (t.personalKind || "budget") === "budget";
 }
+/** Mois budgétaire d'une opération : celui qu'elle finance ou concerne. */
+export function transactionBudgetMonth(t: Tx) {
+  if (t.type === "income") return incomeBudgetMonth(t);
+  if (t.type === "transfer" && t.savingMonth) return t.savingMonth;
+  if (isPersonalBudgetExpense(t)) return t.personalStartMonth || month(t.date);
+  return month(t.date);
+}
+
+/** Foyer vu à partir du premier mois suivi, pour l'analyse uniquement (jamais pour les soldes). */
+export function withTrackingStart(s: State): State {
+  const start = s.trackingStart;
+  if (!start) return s;
+  return { ...s, transactions: s.transactions.filter(t => transactionBudgetMonth(t) >= start) };
+}
+
 export function expenseBudgetMonth(t: Tx) {
   return isPersonalBudgetExpense(t) ? (t.personalStartMonth || month(t.date)) : month(t.date);
 }
@@ -1598,6 +1618,8 @@ export function estimatedAnnualInterest(s: State, a: Account, year: number) {
 /** Ne propose une hausse qu'après deux mois entièrement clos et dépassés. */
 export function consecutiveBudgetOverruns(s: State, currentMonth: string) {
   const previousMonth = shiftMonth(currentMonth, -1);
+  // Un mois avant le début du suivi n'est pas comparable.
+  if (s.trackingStart && shiftMonth(currentMonth, -2) < s.trackingStart) return [];
   const earlier = new Map(budgetOverruns(s, shiftMonth(currentMonth, -2))
     .filter(item => item.limit > 0).map(item => [item.id, item]));
   return budgetOverruns(s, previousMonth)
