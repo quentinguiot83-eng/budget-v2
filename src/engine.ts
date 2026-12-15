@@ -57,6 +57,13 @@ export type Category = {
 
   personalSince?: string;
 
+  /** Budget perso traité comme une charge fixe : compté dans les charges
+   * fixes et affiché dans Fixes, plus dans les budgets du quotidien. */
+  personalFixed?: boolean;
+
+  /** Jour du virement d'un budget perso en charge fixe (1 par défaut). */
+  personalFixedDay?: number;
+
 };
 
 export type Rule = {
@@ -998,6 +1005,7 @@ export function monthEndAvailable(s: State, m: string = month()): {
   projects: { project: Project; amount: number }[];
   projectReserve: number;
   variableRemaining: number;
+  personalFixed: number;
   available: number;
   end: string;
 } {
@@ -1094,9 +1102,11 @@ export function monthEndAvailable(s: State, m: string = month()): {
     return sum + Math.max(0, budget(c, m) - spent);
   }, 0);
 
-  const available = cash + remainingIncome + futureIncome - fixed - committed - savings - projectReserve - variableRemaining;
+  // Budgets perso en charge fixe : leur reste à virer sort du compte commun.
+  const personalFixed = s.categories.reduce((sum, c) => sum + personalFixedRemaining(s, c, m), 0);
+  const available = cash + remainingIncome + futureIncome - fixed - committed - savings - projectReserve - variableRemaining - personalFixed;
   return { cash, fixed, pending, committed, remainingIncome, futureIncome, savings,
-    projects, projectReserve, variableRemaining, available, end };
+    projects, projectReserve, variableRemaining, personalFixed, available, end };
 }
 
 /**
@@ -1122,7 +1132,12 @@ export function monthBudgetBalance(s: State, m: string = month()) {
   const upcomingTx = s.transactions.filter((t) =>
     t.type === "expense" && !t.trip && month(t.date) === m && t.date > today() && household(t.account),
   ).reduce((sum, t) => sum + t.amount, 0);
-  const upcoming = upcomingDues + upcomingTx;
+  // Budgets perso passés en charge fixe : le reste à virer est une dépense à venir.
+  const fixedPersonalIds = new Set(s.categories.filter((c) => c.personalFixed).map((c) => c.id));
+  const personalTransfers = monthly.tx.filter(isPersonalBudgetExpense);
+  const sentFixed = personalTransfers.filter((t) => fixedPersonalIds.has(t.category || "")).reduce((n, t) => n + t.amount, 0);
+  const personalFixedPlanned = Math.max(0, monthly.fixed - monthly.scheduled.reduce((sum, d) => sum + d.rule.amount, 0));
+  const upcoming = upcomingDues + upcomingTx + (fixedPersonalIds.size ? Math.max(0, personalFixedPlanned - sentFixed) : 0);
   // Budget restant : ce qui reste à dépenser dans chaque budget du quotidien
   // (un budget dépassé ne compte pas en négatif : le dépassement est déjà
   // dans les dépenses faites).
@@ -1138,7 +1153,7 @@ export function monthBudgetBalance(s: State, m: string = month()) {
   }, 0);
   // Enveloppes personnelles : restant = enveloppes du mois − virements déjà faits.
   const personalPlanned = Math.max(0, monthly.variable - householdBudgets);
-  const personalSent = monthly.tx.filter(isPersonalBudgetExpense).reduce((n, t) => n + t.amount, 0);
+  const personalSent = personalTransfers.filter((t) => !fixedPersonalIds.has(t.category || "")).reduce((n, t) => n + t.amount, 0);
   const budgetRemaining = householdRemaining + Math.max(0, personalPlanned - personalSent);
   return { income, spent, upcoming, budgetRemaining, balance: income - spent - upcoming - budgetRemaining };
 }
@@ -1246,6 +1261,20 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   const salaryDate = dateAt(m, salaryDay) < firstProjectedDate ? firstProjectedDate : dateAt(m, salaryDay);
   const savingsAtSalary = nextFunding ? monthEndAvailable(s, shiftMonth(m, 1)).savings : totals.savings;
   const savingsNow = nextFunding && !isFuture ? totals.savings : 0;
+  // Budgets perso en charge fixe : virés à leur jour. Comme l'épargne, un
+  // virement le jour du salaire (ou après) finance le mois suivant quand le
+  // salaire finance le mois suivant ; le reste du mois en cours part dès aujourd'hui.
+  const personalTransfers = s.categories.filter((c) => c.personalFixed && c.personalOwner).flatMap((c) => {
+    const day = Math.min(lastDay, Math.max(1, c.personalFixedDay ?? 1));
+    const at = dateAt(m, day) < firstProjectedDate ? firstProjectedDate : dateAt(m, day);
+    const fundsNext = nextFunding && day >= salaryDay;
+    if (!fundsNext) return [{ date: at, title: "Virement " + c.name, sub: undefined as string | undefined, amount: personalFixedRemaining(s, c, m) }];
+    const next = shiftMonth(m, 1);
+    return [
+      { date: at, title: "Virement " + c.name, sub: "Budget de " + monthLabel(next), amount: personalFixedRemaining(s, c, next) },
+      ...(!isFuture ? [{ date: firstProjectedDate, title: "Virement " + c.name, sub: "Reste à virer", amount: personalFixedRemaining(s, c, m) }] : []),
+    ];
+  }).filter((p) => p.amount > 0);
   const points: DailyProjectionPoint[] = [];
   let committedCum = 0;
   let duesCum = 0;
@@ -1314,6 +1343,10 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
       items.push({ title: nextFunding ? "Épargne de " + monthLabel(shiftMonth(m, 1)) : "Épargne du mois", sub: "Versée avec le salaire", amount: -savingsAtSalary });
       committedCum += savingsAtSalary;
     }
+    personalTransfers.filter((p) => p.date === date).forEach((p) => {
+      items.push({ title: p.title, sub: p.sub, amount: -p.amount });
+      committedCum += p.amount;
+    });
     // Revenus restants sans date précise et projets : reportés au dernier jour.
     let endAdjust = 0;
     if (day === lastDay) {
@@ -1580,6 +1613,12 @@ export function monthlySavings(s: State, m: string) {
 export function isPersonalBudgetExpense(t: Tx) {
   return t.type === "personal_transfer" && (t.personalKind || "budget") === "budget";
 }
+/** Reste à virer d'un budget perso passé en charge fixe, pour le mois m. */
+export function personalFixedRemaining(s: State, c: Category, m: string) {
+  if (!c.personalFixed || !c.personalOwner || (c.archived && c.archived <= m)) return 0;
+  return Math.max(0, personalBudgetEnvelope(s, c.personalOwner, c.id, m, c.personalSince).remaining);
+}
+
 /** Mois budgétaire d'une opération : celui qu'elle finance ou concerne. */
 export function transactionBudgetMonth(t: Tx) {
   if (t.type === "income") return incomeBudgetMonth(t);
@@ -1653,7 +1692,8 @@ export function stats(
 
   const forecast = frozenForecast(s, m);
   const plannedIncome = forecast?.income ?? s.income;
-  const fixed = forecast?.fixed ?? scheduled.reduce((n, d) => n + d.rule.amount, 0);
+  // Budgets perso passés en charge fixe : retirés des variables, ajoutés aux fixes.
+  let personalFixedAmount = 0;
 
   // Pour une catégorie liée à un compte personnel :
   // budget perso total - mensualités déjà comptées en charges fixes.
@@ -1691,16 +1731,16 @@ export function stats(
 
     // Les avances ne s'ajoutent pas au budget :
     // elles consomment une partie de l'enveloppe existante.
-    return (
-      n +
-      Math.max(
-        0,
-        envelope.available -
-          fixedInsideEnvelope,
-      )
-    );
+    const personalAmount = Math.max(0, envelope.available - fixedInsideEnvelope);
+    if (c.personalFixed) {
+      personalFixedAmount += personalAmount;
+      return n;
+    }
+    return n + personalAmount;
 
   }, 0);
+
+  const fixed = forecast?.fixed ?? scheduled.reduce((n, d) => n + d.rule.amount, 0) + personalFixedAmount;
 
   const income = s.transactions
     .filter(
@@ -1725,8 +1765,10 @@ export function stats(
     )
     .reduce((n, t) => n + t.amount, 0);
 
+  const personalFixedIds = new Set(s.categories.filter((c) => c.personalFixed).map((c) => c.id));
   const fixedPaid = tx
-    .filter((t) => t.type === "expense" && t.fixed && !t.trip)
+    .filter((t) => (t.type === "expense" && t.fixed && !t.trip) ||
+      (isPersonalBudgetExpense(t) && personalFixedIds.has(t.category || "")))
     .reduce((n, t) => n + t.amount, 0);
 
   const spending = tx
