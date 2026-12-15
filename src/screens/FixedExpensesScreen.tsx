@@ -70,7 +70,7 @@ export default function FixedExpensesScreen({ view }: { view: WimmView }) {
               <button type="button" className="ws-row" onClick={() => envelope.remaining > 0 ? transferPersonal(c) : editCategory(c)}>
                 <span className="ws-row-main">
                   <span className="ws-row-title">{c.name}</span>
-                  <span className="ws-row-sub">Budget perso · {envelope.remaining > 0 ? money(envelope.remaining) + " à virer" : "viré ce mois-ci"}</span>
+                  <span className="ws-row-sub">Virement le {c.personalFixedDay ?? 1} · {envelope.remaining > 0 ? money(envelope.remaining) + " à virer" : "viré ce mois-ci"}</span>
                 </span>
                 <span className="ws-amount">{money(envelope.available)}</span>
               </button>

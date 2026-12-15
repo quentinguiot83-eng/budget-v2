@@ -1682,3 +1682,26 @@ test("budget perso en charge fixe : compté dans les fixes, pas dans les budgets
   assert.equal(b.spent, 30000);
   assert.equal(b.balance, balanceBefore);
 });
+test("budget perso en charge fixe : la courbe le déduit au jour du virement", () => {
+  for (const day of [5, 28]) {
+    const s = fixture();
+    const m = month();
+    s.categories.push({ id: "perso", name: "Perso Quentin", icon: "games", budgets: { [m]: 30000 },
+      personalOwner: "quentin", personalSince: m, personalFixed: true, personalFixedDay: day });
+    const m1 = shiftMonth(m, 1);
+    const points = dailyProjection(s, m1);
+    const totals = monthEndAvailable(s, m1);
+    const transferDay = points.find((p) => p.date === dateAt(m1, day))!;
+    assert.ok(transferDay.items.some((i) => i.title === "Virement Perso Quentin" && i.amount === -30000),
+      "virement visible le " + day);
+    assert.ok(points.filter((p) => p.date !== dateAt(m1, day))
+      .every((p) => !p.items.some((i) => i.title === "Virement Perso Quentin")));
+    // Le 28 (après le salaire du 27), le virement finance déjà le mois suivant.
+    const nextPerso = day >= 27 ? 30000 : 0;
+    assert.equal(points[points.length - 1].balance, totals.available - nextSavings(s, m1) - nextPerso);
+    // Le mois en cours : la fin de courbe tient compte du reste à virer.
+    const current = dailyProjection(s, m);
+    assert.equal(current[current.length - 1].balance,
+      monthEndAvailable(s, m).available - nextSavings(s, m) - nextPerso);
+  }
+});

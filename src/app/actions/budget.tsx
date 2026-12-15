@@ -106,14 +106,25 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
           c ? budget(c, month()) : 0,
           c?.personalOwner ? "Montant viré chaque mois vers le compte perso." : "La part fixe est calculée à partir des échéances.",
         ),
+        ...(c?.personalFixed ? [{
+          ...field("day", "Jour du virement", c.personalFixedDay ?? 1, "number",
+            "Si le mois est plus court, Wimm prend le dernier jour du mois."),
+          min: 1,
+          max: 31,
+          step: "1",
+        }] : []),
         field("effective", "À partir du mois", month(), "month", "Les prévisions des mois terminés restent figées."),
       ],
       async (v) => {
+        const day = c?.personalFixed ? Number(v.day) : 0;
+        if (c?.personalFixed && !(Number.isInteger(day) && day >= 1 && day <= 31))
+          throw Error("Choisis un jour entre 1 et 31.");
         await change((d) => {
           if (c) {
             const target = d.categories.find((x) => x.id === c.id)!;
             target.name = v.name;
             target.icon = v.icon;
+            if (target.personalFixed) target.personalFixedDay = day;
             target.budgets[v.effective] = euro(v.variable);
           } else
             d.categories.push({
