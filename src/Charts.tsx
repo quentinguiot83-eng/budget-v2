@@ -9,6 +9,8 @@ import {
   Tooltip,
   CartesianGrid,
   Legend,
+  BarChart,
+  Bar,
   PieChart,
   Pie,
   Cell,
@@ -76,6 +78,10 @@ type Props =
         | string[]
         | null;
       palette: string[];
+    }
+  | {
+      kind: "flows";
+      data: { name: string; label: string; income: number; spent: number; savings: number }[];
     }
   | {
       kind: "financial-trend";
@@ -346,6 +352,33 @@ export default function Charts(
 
   }
 
+
+  if (props.kind === "flows") {
+    const many = props.data.length > 6;
+    const short = (m: string) => {
+      const name = new Date(m + "-15T12:00:00").toLocaleDateString("fr-FR", { month: "short" });
+      return many ? name.slice(0, 1).toUpperCase() : name;
+    };
+    return (
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={props.data} margin={{ top: 10, right: 4, left: 0, bottom: 4 }} barGap={2} barCategoryGap="22%">
+          <CartesianGrid vertical={false} stroke="var(--border)" />
+          <XAxis dataKey="name" tick={{ fill: "var(--muted)", fontSize: 11 }} tickLine={false} axisLine={false}
+            tickFormatter={(value) => short(String(value))} interval={0} />
+          <YAxis width={44} tick={{ fill: "var(--muted)", fontSize: 11 }} tickLine={false} axisLine={false}
+            tickFormatter={(value) => Math.abs(Number(value)) >= 100000 ? Math.round(Number(value) / 100000) + " k" : Math.round(Number(value) / 100) + " €"} />
+          <Tooltip cursor={{ fill: "color-mix(in srgb, var(--border) 45%, transparent)" }}
+            contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--ink)" }}
+            labelStyle={{ color: "var(--ink)", fontWeight: 700 }}
+            labelFormatter={(value) => monthLabel(String(value))}
+            formatter={(value, name) => [money(Number(value)), String(name)]} />
+          <Bar dataKey="income" name="Revenus" fill="var(--ws-positive)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="spent" name="Dépenses" fill="var(--ws-negative)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="savings" name="Épargne" fill="var(--action, var(--accent-deep))" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    );
+  }
 
   if (props.kind === "financial-trend") {
     return (

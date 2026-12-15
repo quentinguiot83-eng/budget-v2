@@ -108,8 +108,8 @@
 }
 .app .ws-hero-figures > button { cursor: pointer; }
 .app .ws-hero-figures-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.app .ws-hero-figures-3 > button { padding: 9px 8px; }
-.app .ws-hero-figures-3 > button .ws-hero-figure { font-size: clamp(.8rem, 3.6vw, 1.05rem); white-space: nowrap; }
+.app .ws-hero-figures-3 > :not(div) { padding: 9px 8px; }
+.app .ws-hero-figures-3 > :not(div) .ws-hero-figure { font-size: clamp(.8rem, 3.6vw, 1.05rem); white-space: nowrap; }
 /* Revenus, dépenses et épargne : une teinte chacun. */
 .app .ws-hero-figures > .is-income { background: var(--ws-positive-soft); }
 .app .ws-hero-figures > .is-income .ws-hero-figure { color: var(--ws-positive); }

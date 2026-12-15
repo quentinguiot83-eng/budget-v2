@@ -1,347 +1,146 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, CalendarDays, TrendingUp } from "lucide-react";
-import { BlockInfo } from "./ui";
-import { dateAt, money, month, shiftMonth, today, type State } from "./engine";
-import { monthlyComparison } from "./monthlyComparison";
-import {
-  categoryAmount, financialAnalysis, resolveAnalysisRange,
-  type DashboardMode, type ExpenseKind,
-} from "./analysisDashboard";
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Send, Sparkles } from "lucide-react";
+import { dateAt, money, month, monthLabel, shiftMonth, today, type State } from "./engine";
+import { financialAnalysis, monthlyFlows, resolveAnalysisRange, type DashboardMode } from "./analysisDashboard";
 
 const Chart = lazy(() => import("./Charts"));
-const colors = ["#639682", "#8a91ba", "#bd927b", "#78a6ac", "#a48ab2", "#ad9572", "#658bb6", "#94aa74", "#bf859b", "#7f9e9b"];
-const modes: { id: DashboardMode; label: string }[] = [
-  { id: "1", label: "Mois en cours" }, { id: "3", label: "3 derniers mois" },
-  { id: "6", label: "6 derniers mois" }, { id: "12", label: "12 derniers mois" },
-  { id: "year", label: "Année" }, { id: "custom", label: "Personnalisé" },
+const modes: { id: DashboardMode; label: string; step: number }[] = [
+  { id: "1", label: "Mois", step: 1 }, { id: "3", label: "3 mois", step: 3 },
+  { id: "12", label: "12 mois", step: 12 }, { id: "year", label: "Année", step: 12 },
 ];
-const formatChange = (cents: number) =>
-  (cents > 0 ? "+" : cents < 0 ? "−" : "") + money(Math.abs(cents));
-
-function InfoLine({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return <div className="analysis-detail-row"><span>{label}{hint && <small className="muted">{hint}</small>}</span><strong>{value}</strong></div>;
-}
+const suggestions = [
+  "Combien j’ai dépensé en courses ce mois-ci ?",
+  "Pourquoi mes dépenses ont augmenté ?",
+  "Combien on épargne en moyenne par mois ?",
+  "Sur quoi je pourrais économiser ?",
+];
+// L'assistant s'affichera une fois branché (fonction serveur et clé d'API).
+const ASSISTANT_READY = false;
+const percent = (part: number, total: number) => total > 0 ? Math.round(part / total * 100) : 0;
 
 export default function AnalysisDashboard({ state, selectedMonth }: { state: State; selectedMonth: string }) {
   const anchorStart = selectedMonth <= month() ? selectedMonth : month();
   const [mode, setMode] = useState<DashboardMode>("1");
   const [anchor, setAnchor] = useState(month());
   const [customStart, setCustomStart] = useState(anchorStart + "-01");
-  const [customEnd, setCustomEnd] = useState(() =>
-    anchorStart === month() ? today() : dateAt(anchorStart, 31),
-  );
-  const [includeTravel, setIncludeTravel] = useState(false);
-  const [breakdown, setBreakdown] = useState<ExpenseKind>("all");
-  const [expandedCategories, setExpandedCategories] = useState(false);
-  const [selectedTrend, setSelectedTrend] = useState<string[]>(["__total"]);
-  const [trendUnit, setTrendUnit] = useState<"euros" | "percent">("euros");
-  const range = useMemo(
-    () => resolveAnalysisRange(mode, anchor, customStart, customEnd),
-    [mode, anchor, customStart, customEnd],
-  );
-  const analysis = useMemo(
-    () => financialAnalysis(state, range, includeTravel),
-    [state, range, includeTravel],
-  );
+  const [customEnd, setCustomEnd] = useState(() => anchorStart === month() ? today() : dateAt(anchorStart, 31));
+  const [showAll, setShowAll] = useState(false);
+  const range = useMemo(() => resolveAnalysisRange(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
+  // Les voyages sont une ligne comme les autres dans la répartition.
+  const analysis = useMemo(() => financialAnalysis(state, range, true), [state, range]);
+  const flowMonths = useMemo(() => {
+    if (!range.valid) return [];
+    const months: string[] = [];
+    const first = range.startMonth < range.endMonth ? range.startMonth : shiftMonth(range.endMonth, -5);
+    for (let m = first; m <= range.endMonth; m = shiftMonth(m, 1)) months.push(m);
+    return months.slice(-12);
+  }, [range]);
+  const flows = useMemo(() => monthlyFlows(state, flowMonths), [state, flowMonths]);
 
-  const comparison = useMemo(() => {
-    if (!range.fullMonthBudgets) return null;
-    const rows = new Map<string, { id: string; name: string; planned: number; actual: number; expense: boolean }>();
-    const cats = new Map<string, { id: string; name: string; planned: number; actual: number }>();
-    for (let cursor = range.startMonth; cursor <= range.endMonth; cursor = shiftMonth(cursor, 1)) {
-      const current = monthlyComparison(state, cursor);
-      for (const row of current.rows) {
-        const prior = rows.get(row.id);
-        if (prior) { prior.planned += row.planned; prior.actual += row.actual; }
-        else rows.set(row.id, { id: row.id, name: row.name, planned: row.planned, actual: row.actual, expense: row.expense });
-      }
-      for (const category of current.categories) {
-        const prior = cats.get(category.id);
-        if (prior) { prior.planned += category.planned; prior.actual += category.actual; }
-        else cats.set(category.id, { id: category.id, name: category.name, planned: category.planned, actual: category.actual });
-      }
-    }
-    return {
-      rows: Array.from(rows.values()),
-      categories: Array.from(cats.values()).sort((a, b) => b.actual - a.actual || a.name.localeCompare(b.name, "fr")),
-    };
-  }, [state, range]);
-
-  const selectedCategories = analysis.categories
-    .filter(category => categoryAmount(category, breakdown) > 0)
-    .sort((a, b) => categoryAmount(b, breakdown) - categoryAmount(a, breakdown));
-  const breakdownTotal = selectedCategories.reduce((sum, category) => sum + categoryAmount(category, breakdown), 0);
-  const top = selectedCategories.slice(0, 5);
-  const otherTotal = selectedCategories.slice(5).reduce((sum, category) => sum + categoryAmount(category, breakdown), 0);
-  const chartCategories = [...top.map(category => ({
-    name: category.name, value: categoryAmount(category, breakdown),
-  })), ...(otherTotal ? [{ name: "Autres catégories", value: otherTotal }] : [])];
-
-  const availableTrend = [{ id: "__total", name: "Total", color: colors[0] },
-    ...analysis.categories.filter(c => c.total > 0).map((c, i) => ({
-      id: "category:" + c.id, name: c.name, color: colors[(i + 1) % colors.length],
-    }))];
-  const trendSeries = availableTrend.filter(series => selectedTrend.includes(series.id));
-  const trendData = analysis.buckets.map(bucket => {
-    const data: Record<string, number | string> = { label: bucket.label };
-    for (const series of trendSeries) {
-      const value = series.id === "__total" ? bucket.total : bucket.categories[series.id.slice(9)] || 0;
-      data[series.id] = value;
-    }
-    return data;
+  const shortMonth = (m: string) => new Date(m + "-15T12:00:00").toLocaleDateString("fr-FR", { month: "short", year: "numeric" });
+  const periodLabel = mode === "1" ? monthLabel(range.startMonth) + (range.endMonth === month() ? " · à ce jour" : "")
+    : mode === "year" ? "Année " + range.startMonth.slice(0, 4)
+    : shortMonth(range.startMonth) + " – " + shortMonth(range.endMonth);
+  const step = modes.find(m => m.id === mode)?.step ?? 1;
+  const move = (dir: -1 | 1) => setAnchor(a => {
+    const next = shiftMonth(a, dir * step);
+    return next > month() ? month() : next;
   });
-  if (trendUnit === "percent") {
-    for (const series of trendSeries) {
-      const firstNonZero = trendData.find(point => Number(point[series.id]) > 0);
-      const baseline = firstNonZero ? Number(firstNonZero[series.id]) : 0;
-      for (const point of trendData) {
-        point[series.id] = baseline ? Math.round((Number(point[series.id]) / baseline - 1) * 1000) / 10 : 0;
-      }
-    }
-  }
-  const year = Number(anchor.slice(0, 4));
-  const maxYear = Number(month().slice(0, 4));
-  const missingPrior = analysis.previousSpent === 0;
-  const variation = missingPrior ? 0 : (analysis.spent - analysis.previousSpent) / analysis.previousSpent * 100;
-  const notes = [
-    analysis.increase ? "Plus forte hausse : " + analysis.increase.name + " (" + formatChange(analysis.increase.change) + ")." : "",
-    analysis.decrease ? "Plus forte baisse : " + analysis.decrease.name + " (" + formatChange(analysis.decrease.change) + ")." : "",
-  ].filter(Boolean);
+  const categories = analysis.categories.filter(c => c.total > 0 || c.previous > 0);
+  const visible = showAll ? categories : categories.slice(0, 6);
+  const change = analysis.previousSpent > 0 ? (analysis.spent - analysis.previousSpent) / analysis.previousSpent * 100 : null;
+  const savingsRate = percent(analysis.savings, analysis.income);
 
-  return <div className="analysis-dashboard">
-    <section className="card analysis-range-card">
-      <div className="section-head">
-        <div className="block-title">
-          <h2>Ta période d’analyse</h2>
-          <BlockInfo title="Comment fonctionne l’analyse ?">
-            <p>Les montants analysés suivent la date réelle des opérations. Les dépenses personnelles réalisées depuis un compte privé sont exclues ; les virements de financement depuis le compte commun sont pris en compte une seule fois.</p>
-            <p>Les voyages sont séparés par défaut. Active « Inclure les voyages » pour les faire entrer dans les graphiques et les dépenses analysées.</p>
-            <p>Les prévisions budgétaires restent mensuelles. Leur tableau est accessible pour les périodes couvrant des mois complets (ou le mois en cours à date), mais jamais proratisé artificiellement pour une sélection de quelques jours.</p>
-          </BlockInfo>
-        </div>
-        <CalendarDays size={19} className="analysis-range-icon" />
-      </div>
-      <div className="analysis-period-options" role="group" aria-label="Période d’analyse">
-        {modes.map(option => <button type="button" key={option.id}
-          className={mode === option.id ? "active" : ""}
-          aria-pressed={mode === option.id}
-          onClick={() => { setMode(option.id); if (option.id !== "year" && option.id !== "custom") setAnchor(month()); setSelectedTrend(["__total"]); }}>
-          {option.label}
-        </button>)}
+  return <div className="ws-stack analysis-v2">
+    <div className="analysis-v2-period">
+      <div className="ws-segmented" role="tablist" aria-label="Période analysée">
+        {modes.map(option => <button type="button" role="tab" key={option.id} aria-selected={mode === option.id}
+          onClick={() => { setMode(option.id); setAnchor(month()); }}>{option.label}</button>)}
       </div>
       {mode === "custom" ? (
-        <div className="analysis-date-inputs">
-          <label>Du <input type="date" value={customStart} max={customEnd} onChange={event => setCustomStart(event.target.value)} /></label>
-          <label>Au <input type="date" value={customEnd} min={customStart} max={today()} onChange={event => setCustomEnd(event.target.value)} /></label>
-        </div>
-      ) : mode === "year" ? (
-        <div className="analysis-date-inputs analysis-date-inputs-year">
-          <label>Année <input aria-label="Année analysée" type="number" min="2000" max={maxYear} value={year}
-            onChange={event => {
-              const value = Number(event.target.value);
-              if (Number.isInteger(value) && value >= 2000 && value <= maxYear) setAnchor(String(value) + "-12");
-            }} /></label>
+        <div className="analysis-v2-custom">
+          <label>Du <input type="date" value={customStart} max={customEnd} onChange={e => setCustomStart(e.target.value)} /></label>
+          <label>Au <input type="date" value={customEnd} min={customStart} max={today()} onChange={e => setCustomEnd(e.target.value)} /></label>
         </div>
       ) : (
-        <p className="analysis-rolling-hint muted">Période glissante jusqu’à aujourd’hui</p>
+        <div className="analysis-v2-nav">
+          <button type="button" className="ws-icon-button" aria-label="Période précédente" onClick={() => move(-1)}><ChevronLeft size={18} /></button>
+          <strong>{periodLabel}</strong>
+          <button type="button" className="ws-icon-button" aria-label="Période suivante" disabled={anchor >= month()} onClick={() => move(1)}><ChevronRight size={18} /></button>
+        </div>
       )}
-      {range.valid
-        ? <div className="analysis-range-foot"><span>{range.label}</span>
-            <label className="analysis-travel-toggle">
-              <input type="checkbox" checked={includeTravel} onChange={event => setIncludeTravel(event.target.checked)} />
-              Inclure les voyages
-            </label>
-          </div>
-        : <p className="negative" role="alert">{range.error}</p>}
-    </section>
+      <button type="button" className="ws-link analysis-v2-custom-link" onClick={() => setMode(mode === "custom" ? "1" : "custom")}>
+        {mode === "custom" ? "Revenir aux périodes" : "Personnaliser les dates"}
+      </button>
+      {!range.valid && <p className="ws-negative" role="alert">{range.error}</p>}
+    </div>
 
     {range.valid && <>
-      <section className="card analysis-overview-card">
-        <div className="section-head">
-          <div className="block-title"><h2>En un coup d’œil</h2>
-            <BlockInfo title="Montants analysés">
-              <p>Ce bilan regroupe les opérations du foyer datées dans la période. Les dépenses fixes sont distinguées des variables, et les transferts d’épargne ne sont pas comptés comme des achats.</p>
-              <p>Les virements finançant un budget personnel sont comptés comme une utilisation du budget du foyer. Les achats privés restent confidentiels.</p>
-            </BlockInfo></div>
+      <section className="ws-card" aria-label="Résumé de la période">
+        <div className="ws-hero-figures ws-hero-figures-3">
+          <span className="is-income"><span className="ws-muted">Revenus</span><span className="ws-hero-figure">{money(analysis.income)}</span></span>
+          <span className="is-expense"><span className="ws-muted">Dépenses</span><span className="ws-hero-figure">{money(analysis.spent)}</span></span>
+          <span className="is-savings"><span className="ws-muted">Épargne</span><span className="ws-hero-figure">{money(analysis.savings)}</span></span>
+          <div>
+            <span className="ws-muted">Taux d’épargne</span>
+            <span className="ws-hero-figure">{savingsRate} %</span>
+          </div>
         </div>
-        <div className="analysis-primary-metric">
-          <span className="muted">Dépenses {includeTravel ? "avec voyages" : "du foyer"}</span>
-          <strong>{money(analysis.spent)}</strong>
-          <span className="analysis-variation">
-            {missingPrior ? "Aucune dépense sur la période précédente" : <>
-              <span className={variation > 0 ? "negative" : variation < 0 ? "positive" : ""}>
-                {variation > 0 ? "+" : ""}{Math.round(variation)} %
+        <p className="ws-muted analysis-v2-compare">
+          {change === null ? "Pas de dépenses sur la période précédente pour comparer."
+            : <>Dépenses <strong className={change > 0 ? "ws-negative" : "ws-positive"}>{change > 0 ? "+" : ""}{Math.round(change)} %</strong> par rapport à la période précédente</>}
+        </p>
+      </section>
+
+      {ASSISTANT_READY && <section className="ws-card analysis-v2-assistant" aria-label="Assistant Wimm">
+        <span className="ws-head-title"><Sparkles size={18} aria-hidden="true" /><h2 className="ws-card-title">Demande à Wimm</h2><span className="ws-pill analysis-v2-soon">Bientôt</span></span>
+        <form className="analysis-v2-ask" onSubmit={e => e.preventDefault()}>
+          <input type="text" disabled placeholder="Pose une question sur tes revenus, dépenses ou épargne…" aria-label="Question à l’assistant" />
+          <button type="submit" className="ws-icon-button" disabled aria-label="Envoyer"><Send size={17} /></button>
+        </form>
+        <div className="analysis-v2-chips">
+          {suggestions.map(q => <button type="button" key={q} className="ws-pill" disabled>{q}</button>)}
+        </div>
+      </section>}
+
+      <section className="ws-card ws-list" aria-label="Où va l’argent">
+        <h2 className="ws-card-title" style={{ paddingTop: 12 }}>Où va l’argent</h2>
+        {visible.length ? visible.map(c => {
+          const diff = c.total - c.previous;
+          return (
+            <div className="ws-budget-item" key={c.id} style={{ cursor: "default" }}>
+              <span className="ws-budget-foot">
+                <span className="ws-row-title">{c.name}</span>
+                <span className="ws-muted"><strong className="ws-amount" style={{ color: "var(--ink)" }}>{money(c.total)}</strong> · {percent(c.total, analysis.spent)} %</span>
               </span>
-              {" "}par rapport à la période comparable
-            </>}
-          </span>
-        </div>
-        <div className="analysis-overview-grid">
-          <div className="analysis-kpi-fixed"><span>Fixes</span><strong>{money(analysis.fixed)}</strong></div>
-          <div className="analysis-kpi-variable"><span>Variables</span><strong>{money(analysis.variable)}</strong></div>
-          <div className="analysis-kpi-income"><span>Revenus reçus</span><strong>{money(analysis.income)}</strong></div>
-          <div className="analysis-kpi-savings"><span>Épargne versée</span><strong>{money(analysis.savings)}</strong></div>
-        </div>
-        <div className="analysis-overview-note">
-          <span>Voyages enregistrés : <strong>{money(analysis.travel)}</strong>{includeTravel ? " · inclus dans les dépenses" : " · hors total"}</span>
-        </div>
-      </section>
-
-      <section className="card analysis-distribution">
-        <div className="section-head">
-          <div className="block-title"><h2>Répartition des dépenses</h2>
-            <BlockInfo title="Répartition des dépenses">
-              <p>Une catégorie n’est comptée qu’une fois dans chaque type de dépense. Les cinq postes les plus élevés sont visibles, les autres restent accessibles dans le détail.</p>
-            </BlockInfo>
-          </div>
-          <span className="muted analysis-small-amount">{money(breakdownTotal)}</span>
-        </div>
-        <div className="analysis-local-filters" role="group" aria-label="Type de dépenses">
-          {([["all", "Tout"], ["fixed", "Fixes"], ["variable", "Variables"]] as const).map(([value, label]) =>
-            <button type="button" key={value} aria-pressed={breakdown === value}
-              className={breakdown === value ? "active" : ""} onClick={() => setBreakdown(value)}>{label}</button>)}
-        </div>
-        {breakdownTotal > 0 ? <>
-          <div className="analysis-pie-layout">
-            <div className="analysis-pie-visual chart"><Suspense fallback={<div className="chart-loading" />}>
-              <Chart kind="pie" data={chartCategories} palette={colors} />
-            </Suspense><div className="analysis-pie-core" aria-hidden="true"><strong>{money(breakdownTotal)}</strong><span>Total</span></div></div>
-            <div className="analysis-category-list">
-              {top.map((c, i) => {
-                const value = categoryAmount(c, breakdown);
-                return <div className="analysis-category-line" key={c.id}>
-                  <span><i style={{ background: colors[i % colors.length] }} />{c.name}</span>
-                  <strong>{money(value)} <small>{Math.round(value / breakdownTotal * 100)} %</small></strong>
-                </div>;
-              })}
-              {otherTotal > 0 && <div className="analysis-category-line"><span><i style={{ background: colors[top.length % colors.length] }} />Autres</span><strong>{money(otherTotal)}</strong></div>}
+              <span className="ws-progress is-thin" aria-hidden="true"><span style={{ width: Math.min(100, percent(c.total, analysis.spent)) + "%" }} /></span>
+              {c.previous > 0 && diff !== 0 && (
+                <span className={"analysis-v2-diff " + (diff > 0 ? "ws-negative" : "ws-positive")}>
+                  {diff > 0 ? <ArrowUpRight size={14} aria-hidden="true" /> : <ArrowDownRight size={14} aria-hidden="true" />}
+                  {diff > 0 ? "+" : "−"}{money(Math.abs(diff))} par rapport à la période précédente
+                </span>
+              )}
             </div>
-          </div>
-          {selectedCategories.length > 5 && <button type="button" className="text analysis-show-more"
-            aria-expanded={expandedCategories} onClick={() => setExpandedCategories(value => !value)}>
-            {expandedCategories ? "Masquer les catégories" : "Voir toutes les catégories"} <ChevronDown size={16} />
-          </button>}
-          {expandedCategories && <div className="analysis-more-categories">
-            {selectedCategories.slice(5).map((c) => <InfoLine key={c.id} label={c.name}
-              value={money(categoryAmount(c, breakdown)) + " · " + Math.round(categoryAmount(c, breakdown) / breakdownTotal * 100) + " %"} />)}
-          </div>}
-        </> : <p className="muted">Aucune dépense de ce type sur la période.</p>}
+          );
+        }) : <p className="ws-muted ws-empty">Aucune dépense sur la période.</p>}
+        {categories.length > 6 && (
+          <button type="button" className="ws-link analysis-v2-more" onClick={() => setShowAll(v => !v)}>
+            {showAll ? "Afficher moins" : "Voir les " + categories.length + " catégories"}
+          </button>
+        )}
       </section>
 
-      <section className="card analysis-trend">
-        <div className="section-head">
-          <div className="block-title"><h2>Évolution dans le temps</h2>
-            <BlockInfo title="Évolution des dépenses">
-              <p>Sur une courte période, les dépenses sont regroupées par tranche de sept jours. Sur une période plus longue, elles sont regroupées par mois.</p>
-              <p>Le mode pourcentage représente la variation de chaque série par rapport au premier intervalle comportant des dépenses ; il ne représente pas le pourcentage du budget prévu.</p>
-            </BlockInfo>
-          </div>
-          <TrendingUp size={19} className="analysis-range-icon" />
+      <section className="ws-card" aria-label="Évolution mois par mois">
+        <h2 className="ws-card-title">Évolution</h2>
+        <div className="analysis-v2-legend" aria-hidden="true">
+          <span><i className="is-income" />Revenus</span><span><i className="is-expense" />Dépenses</span><span><i className="is-savings" />Épargne</span>
         </div>
-        <div className="analysis-trend-toolbar">
-          <div className="analysis-local-filters" role="group" aria-label="Unité graphique">
-            <button type="button" className={trendUnit === "euros" ? "active" : ""}
-              aria-pressed={trendUnit === "euros"} onClick={() => setTrendUnit("euros")}>€</button>
-            <button type="button" className={trendUnit === "percent" ? "active" : ""}
-              aria-pressed={trendUnit === "percent"} onClick={() => setTrendUnit("percent")}>%</button>
-          </div>
-          <span className="muted">{analysis.buckets.length > 1 ? "Dépenses par période" : "Période sélectionnée"}</span>
+        <div className="analysis-v2-chart">
+          <Suspense fallback={<div className="chart-loading" />}>
+            <Chart kind="flows" data={flows} />
+          </Suspense>
         </div>
-        {analysis.buckets.length > 0 && trendSeries.length > 0 ? (
-          <div className="analysis-trend-visual chart"><Suspense fallback={<div className="chart-loading" />}>
-            <Chart kind="financial-trend" data={trendData} series={trendSeries} percent={trendUnit === "percent"} />
-          </Suspense></div>
-        ) : <p className="muted">Choisis au moins une série à afficher.</p>}
-        <details className="analysis-fold analysis-trend-options">
-          <summary>Comparer des catégories <ChevronRight size={16} /></summary>
-          <div className="analysis-trend-select-actions">
-            <button type="button" className="text" onClick={() => setSelectedTrend(["__total"])}>Total seulement</button>
-            <button type="button" className="text" onClick={() =>
-              setSelectedTrend(availableTrend.filter(v => v.id !== "__total").slice(0, 5).map(v => v.id))}>
-              5 principales
-            </button>
-            <button type="button" className="text" onClick={() => setSelectedTrend(availableTrend.map(v => v.id))}>Tout</button>
-          </div>
-          <div className="analysis-trend-checkboxes">{availableTrend.map(series =>
-            <label key={series.id}><input type="checkbox" checked={selectedTrend.includes(series.id)}
-              onChange={() => setSelectedTrend(before => before.includes(series.id)
-                ? before.filter(id => id !== series.id) : [...before, series.id])} />
-              <i style={{ background: series.color }} />{series.name}</label>)}</div>
-        </details>
       </section>
-
-      <section className="card analysis-detail-card">
-        <div className="section-head">
-          <div className="block-title"><h2>Bilan détaillé</h2>
-            <BlockInfo title="Détails et comparaisons">
-              <p>Les dépenses ci-dessous suivent la date bancaire. Les tableaux prévu/réel utilisent les règles de budget mensuel de Wimm, qui peuvent affecter un salaire ou une avance personnelle à un mois différent de la date bancaire.</p>
-            </BlockInfo>
-          </div>
-        </div>
-        <details className="analysis-fold">
-          <summary>Flux financiers et comparaison <ChevronRight size={17} /></summary>
-          <div className="analysis-fold-content">
-            <InfoLine label="Revenus reçus" value={money(analysis.income)} />
-            <InfoLine label="Dépenses fixes" value={money(analysis.fixed)} />
-            <InfoLine label="Dépenses variables" value={money(analysis.variable)} />
-            <InfoLine label="Voyages" value={money(analysis.travel)} />
-            <InfoLine label="Épargne transférée" value={money(analysis.savings)} />
-            <InfoLine label="Dépenses de la période précédente" value={money(analysis.previousSpent)} hint={analysis.comparedLabel} />
-            <InfoLine label="Écart de dépenses" value={formatChange(analysis.change)} />
-          </div>
-        </details>
-        <details className="analysis-fold">
-          <summary>Prévu / réalisé par budget <ChevronRight size={17} /></summary>
-          <div className="analysis-fold-content">
-            {comparison ? <>
-              <p className="muted">Somme des prévisions mensuelles et des opérations rattachées à ces mois. Les avances personnelles sont réparties selon le plan défini.</p>
-              <div className="analysis-table-wrap">
-                <table className="analysis-detail-table">
-                  <thead><tr><th>Poste</th><th>Prévu</th><th>Réel</th><th>Écart</th></tr></thead>
-                  <tbody>{comparison.rows.map(row => <tr key={row.id}>
-                    <th>{row.name}</th><td>{money(row.planned)}</td><td>{money(row.actual)}</td>
-                    <td className={row.expense && row.actual > row.planned ? "negative" : ""}>{formatChange(row.actual - row.planned)}</td>
-                  </tr>)}</tbody>
-                </table>
-              </div>
-            </> : <p className="muted">Les budgets sont définis par mois. Sélectionne une période en mois entiers (12 mois maximum) pour comparer prévu et réalisé sans répartir artificiellement un budget journalier.</p>}
-          </div>
-        </details>
-        <details className="analysis-fold">
-          <summary>Détail de toutes les catégories <ChevronRight size={17} /></summary>
-          <div className="analysis-fold-content">
-            {analysis.categories.length ? <>
-              <div className="analysis-table-wrap">
-                <table className="analysis-detail-table">
-                  <thead><tr><th>Catégorie</th><th>Fixes</th><th>Variables</th><th>Total</th></tr></thead>
-                  <tbody>{analysis.categories.map(c => <tr key={c.id}>
-                    <th>{c.name}</th><td>{money(c.fixed)}</td><td>{money(c.variable + c.travel)}</td><td>{money(c.total)}</td>
-                  </tr>)}</tbody>
-                </table>
-              </div>
-              {comparison && <details className="analysis-inner-fold">
-                <summary>Voir les écarts de chaque budget</summary>
-                <div className="analysis-table-wrap"><table className="analysis-detail-table">
-                  <thead><tr><th>Catégorie</th><th>Prévu</th><th>Réel</th><th>Écart</th></tr></thead>
-                  <tbody>{comparison.categories.map(c => <tr key={c.id}><th>{c.name}</th>
-                    <td>{money(c.planned)}</td><td>{money(c.actual)}</td>
-                    <td className={c.actual > c.planned ? "negative" : ""}>{formatChange(c.actual - c.planned)}</td></tr>)}</tbody>
-                </table></div>
-              </details>}
-            </> : <p className="muted">Aucune catégorie avec des dépenses sur la période.</p>}
-          </div>
-        </details>
-        <details className="analysis-fold">
-          <summary>Ce qui a le plus évolué <ChevronRight size={17} /></summary>
-          <div className="analysis-fold-content">
-            <p className="muted">Comparaison avec la période précédente de durée comparable : {analysis.comparedLabel}.</p>
-            {notes.length ? notes.map(note => <p key={note} className="analysis-insight">{note}</p>)
-              : <p className="muted">Pas de variation notable dans les catégories enregistrées.</p>}
-            {missingPrior && <p className="muted">Aucune dépense de référence : les variations en pourcentage ne sont pas calculées.</p>}
-          </div>
-        </details>
-      </section>
-      <p className="analysis-footer-note muted">Analyse basée sur les opérations renseignées dans Wimm. Aucun accès automatique à tes relevés bancaires.</p>
     </>}
   </div>;
 }
