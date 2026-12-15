@@ -20,7 +20,7 @@ const calcLine = (label: string, value: number, sign: -1 | 1, sub?: string) => (
 
 export default function HomeScreen({ view }: { view: WimmView }) {
   const {
-    alerts, availableInfoButton, availableThisMonth, confirmSalary, current, currentAccounts,
+    alerts, availableInfoButton, confirmSalary, current, currentAccounts,
     currentBalance, declineRepeatedBudget, editSharedCash, exceededBudgets, explain,
     historical, historicalCategories, historicalExpenses, historicalIncome, historicalSavings,
     historicalTripExpense, homeMonthSections, householdCashBalance, interestDue,
@@ -49,11 +49,13 @@ export default function HomeScreen({ view }: { view: WimmView }) {
   const showAvailable = selectedMonth >= month() && !!current;
   // Balance du mois : revenus − (dépenses faites + à venir + budget restant).
   const available = monthBudgetBalance(s, selectedMonth).balance;
-  // Trésorerie en fin de mois (comptes courants) : sert à l'alerte « solde insuffisant ».
-  const cashEnd = availableThisMonth.available;
+  // Alerte : le point le plus bas de la courbe, à partir d'aujourd'hui, passe sous zéro.
+  const upcomingLowest = monthBalancePoints.filter(p => p.date >= today()).reduce<typeof lowestPoint | undefined>(
+    (min, p) => !min || p.balance < min.balance ? p : min, undefined,
+  );
   const savingsGoal = totals.forecast?.savings ?? savingsTarget;
   const savingsToDo = !savingMonthMarkedDone && savingsGoal > totals.saved;
-  const availableTooLow = showAvailable && cashEnd < 0;
+  const availableTooLow = showAvailable && !!upcomingLowest && upcomingLowest.balance < 0;
   const hasActions = salaryAlert || interestDue.length > 0 || alerts.length > 0 || savingsToDo
     || availableTooLow || repeatedBudgetAlerts.length > 0 || exceededBudgets.length > 0 || balanceGaps.length > 0;
 
@@ -169,7 +171,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
       )}
 
       {homeMonthSections.showAccountBalances && !!current && !!lowestPoint && (
-        <details className="ws-card ws-collapsible" aria-label="Évolution du solde sur le mois"
+        <details id="home-balance-evolution" className="ws-card ws-collapsible" aria-label="Évolution du solde sur le mois"
           onToggle={e => setChartOpen(e.currentTarget.open)}>
           <summary>
             <div className="ws-head">
@@ -241,11 +243,14 @@ export default function HomeScreen({ view }: { view: WimmView }) {
                 </button>
               );
             })}
-            {availableTooLow && (
-              <button type="button" className="ws-row" onClick={() => navigate("budget")}>
+            {availableTooLow && upcomingLowest && (
+              <button type="button" className="ws-row" onClick={() => {
+                const chart = document.getElementById("home-balance-evolution") as HTMLDetailsElement | null;
+                if (chart) { chart.open = true; chart.scrollIntoView({ behavior: "smooth", block: "start" }); }
+              }}>
                 <span className="ws-icon-tile is-warning" aria-hidden="true"><Bell size={20}/></span>
-                <span className="ws-row-main"><span className="ws-row-title">Solde prévisionnel insuffisant</span>
-                  <span className="ws-row-sub">{money(-cashEnd)} manquants sur le compte d’ici la fin du mois</span></span>
+                <span className="ws-row-main"><span className="ws-row-title">Le compte passera dans le rouge</span>
+                  <span className="ws-row-sub">Point le plus bas prévu le {dateLabel(upcomingLowest.date)} : {money(upcomingLowest.balance)}</span></span>
                 {chevron}
               </button>
             )}
