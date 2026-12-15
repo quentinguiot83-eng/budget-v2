@@ -14,6 +14,8 @@ const suggestions = [
   "Combien on épargne en moyenne par mois ?",
   "Sur quoi je pourrais économiser ?",
 ];
+// L'assistant s'affichera une fois branché (fonction serveur et clé d'API).
+const ASSISTANT_READY = false;
 const percent = (part: number, total: number) => total > 0 ? Math.round(part / total * 100) : 0;
 
 export default function AnalysisDashboard({ state, selectedMonth }: { state: State; selectedMonth: string }) {
@@ -90,7 +92,7 @@ export default function AnalysisDashboard({ state, selectedMonth }: { state: Sta
         </p>
       </section>
 
-      <section className="ws-card analysis-v2-assistant" aria-label="Assistant Wimm">
+      {ASSISTANT_READY && <section className="ws-card analysis-v2-assistant" aria-label="Assistant Wimm">
         <span className="ws-head-title"><Sparkles size={18} aria-hidden="true" /><h2 className="ws-card-title">Demande à Wimm</h2><span className="ws-pill analysis-v2-soon">Bientôt</span></span>
         <form className="analysis-v2-ask" onSubmit={e => e.preventDefault()}>
           <input type="text" disabled placeholder="Pose une question sur tes revenus, dépenses ou épargne…" aria-label="Question à l’assistant" />
@@ -99,7 +101,7 @@ export default function AnalysisDashboard({ state, selectedMonth }: { state: Sta
         <div className="analysis-v2-chips">
           {suggestions.map(q => <button type="button" key={q} className="ws-pill" disabled>{q}</button>)}
         </div>
-      </section>
+      </section>}
 
       <section className="ws-card ws-list" aria-label="Où va l’argent">
         <h2 className="ws-card-title" style={{ paddingTop: 12 }}>Où va l’argent</h2>
