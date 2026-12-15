@@ -110,6 +110,13 @@
 .app .ws-hero-figures-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .app .ws-hero-figures-3 > button { padding: 9px 8px; }
 .app .ws-hero-figures-3 > button .ws-hero-figure { font-size: clamp(.8rem, 3.6vw, 1.05rem); white-space: nowrap; }
+/* Revenus, dépenses et épargne : une teinte chacun. */
+.app .ws-hero-figures > .is-income { background: var(--ws-positive-soft); }
+.app .ws-hero-figures > .is-income .ws-hero-figure { color: var(--ws-positive); }
+.app .ws-hero-figures > .is-expense { background: color-mix(in srgb, var(--ws-negative) 10%, var(--surface)); }
+.app .ws-hero-figures > .is-expense .ws-hero-figure { color: var(--ws-negative); }
+.app .ws-hero-figures > .is-savings { background: var(--accent-soft); }
+.app .ws-hero-figures > .is-savings .ws-hero-figure { color: color-mix(in srgb, var(--action, var(--accent-deep)) 78%, var(--ink)); }
 .app .ws-hero-figures > div { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 .app .ws-hero-figures > .is-positive { background: var(--ws-positive-soft); }
 .app .ws-hero-figures > .is-negative { background: color-mix(in srgb, var(--ws-negative) 11%, var(--surface)); }

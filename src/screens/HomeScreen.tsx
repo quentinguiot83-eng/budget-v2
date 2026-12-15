@@ -84,17 +84,17 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           )}
           {homeMonthSections.showInteractiveDashboard && (
             <div className="ws-hero-figures ws-hero-figures-3" data-tour="home-available">
-              <button type="button" data-tour="home-income" onClick={() => { navigate("transactions"); setTxFilter("income"); }}
+              <button type="button" className="is-income" data-tour="home-income" onClick={() => { navigate("transactions"); setTxFilter("income"); }}
                 aria-label={"Revenus du mois : " + money(totals.income) + ". Voir les revenus"}>
                 <span className="ws-muted">Revenus</span>
                 <span className="ws-hero-figure ws-positive">{money(totals.income)}</span>
               </button>
-              <button type="button" data-tour="home-expenses" onClick={() => { navigate("transactions"); setTxFilter("expense"); }}
+              <button type="button" className="is-expense" data-tour="home-expenses" onClick={() => { navigate("transactions"); setTxFilter("expense"); }}
                 aria-label={"Dépenses du mois : " + money(totals.spending) + ". Voir les dépenses"}>
                 <span className="ws-muted">Dépenses</span>
                 <span className="ws-hero-figure">{money(totals.spending)}</span>
               </button>
-              <button type="button" data-tour="home-savings" onClick={() => navigate("wealth")}
+              <button type="button" className="is-savings" data-tour="home-savings" onClick={() => navigate("wealth")}
                 aria-label={"Épargne versée ce mois : " + money(totals.saved) + ". Voir le patrimoine"}>
                 <span className="ws-muted">Épargne</span>
                 <span className="ws-hero-figure">{money(totals.saved)}</span>
@@ -163,15 +163,15 @@ export default function HomeScreen({ view }: { view: WimmView }) {
             <span className={`ws-key${monthBalance < 0 ? " ws-negative" : ""}`}>{money(monthBalance)}</span>
             <span className="ws-muted">Revenus − dépenses réelles · opérations vérifiables</span>
             <div className="ws-hero-figures ws-hero-figures-3">
-              <button type="button" onClick={showIncome} aria-label={"Revenus du mois : " + money(historicalIncome) + ". Voir les " + historical.revenues.length + " opération(s)"}>
+              <button type="button" className="is-income" onClick={showIncome} aria-label={"Revenus du mois : " + money(historicalIncome) + ". Voir les " + historical.revenues.length + " opération(s)"}>
                 <span className="ws-muted">Revenus</span>
                 <span className="ws-hero-figure ws-positive">{money(historicalIncome)}</span>
               </button>
-              <button type="button" onClick={showExpenses} aria-label={"Dépenses du mois : " + money(historicalExpenses) + ". Voir les " + historical.expenses.length + " opération(s)"}>
+              <button type="button" className="is-expense" onClick={showExpenses} aria-label={"Dépenses du mois : " + money(historicalExpenses) + ". Voir les " + historical.expenses.length + " opération(s)"}>
                 <span className="ws-muted">Dépenses</span>
                 <span className="ws-hero-figure">{money(historicalExpenses)}</span>
               </button>
-              <button type="button" onClick={() => navigate("wealth")} aria-label={"Épargne transférée : " + money(historicalSavings) + ". Voir le patrimoine"}>
+              <button type="button" className="is-savings" onClick={() => navigate("wealth")} aria-label={"Épargne transférée : " + money(historicalSavings) + ". Voir le patrimoine"}>
                 <span className="ws-muted">Épargne</span>
                 <span className="ws-hero-figure">{money(historicalSavings)}</span>
               </button>
