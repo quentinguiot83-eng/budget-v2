@@ -1,5 +1,5 @@
 import { Suspense, useState } from "react";
-import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth } from "../engine";
+import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth, monthBudgetBalance } from "../engine";
 import FirstSteps from "../FirstSteps";
 import { Row, Progress } from "../ui";
 import { Info, ChevronRight, ChevronDown, Coins, CalendarDays, Bell, Wallet, RefreshCw } from "lucide-react";
@@ -40,10 +40,13 @@ export default function HomeScreen({ view }: { view: WimmView }) {
   );
 
   const showAvailable = selectedMonth >= month() && !!current;
-  const available = availableThisMonth.available;
+  // Balance du mois : revenus − (dépenses + épargne).
+  const available = monthBudgetBalance(s, selectedMonth).balance;
+  // Trésorerie en fin de mois (comptes courants) : sert à l'alerte « solde insuffisant ».
+  const cashEnd = availableThisMonth.available;
   const savingsGoal = totals.forecast?.savings ?? savingsTarget;
   const savingsToDo = !savingMonthMarkedDone && savingsGoal > totals.saved;
-  const availableTooLow = showAvailable && available < 0;
+  const availableTooLow = showAvailable && cashEnd < 0;
   const hasActions = salaryAlert || interestDue.length > 0 || alerts.length > 0 || savingsToDo
     || availableTooLow || repeatedBudgetAlerts.length > 0 || exceededBudgets.length > 0 || balanceGaps.length > 0;
 
@@ -196,7 +199,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
               <button type="button" className="ws-row" onClick={() => navigate("budget")}>
                 <span className="ws-icon-tile is-warning" aria-hidden="true"><Bell size={20}/></span>
                 <span className="ws-row-main"><span className="ws-row-title">Solde prévisionnel insuffisant</span>
-                  <span className="ws-row-sub">{money(-available)} manquants pour les réserves du mois</span></span>
+                  <span className="ws-row-sub">{money(-cashEnd)} manquants sur le compte d’ici la fin du mois</span></span>
                 {chevron}
               </button>
             )}

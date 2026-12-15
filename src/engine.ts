@@ -1094,6 +1094,36 @@ export function monthEndAvailable(s: State, m: string = month()): {
     projects, projectReserve, variableRemaining, available, end };
 }
 
+/**
+ * Balance prévisionnelle du mois : revenus du mois − (dépenses du mois + épargne).
+ * Revenus : l'estimation habituelle, ou ce qui est réellement reçu pour ce mois
+ * si c'est plus. Dépenses : charges fixes du mois et budgets du quotidien, un
+ * budget dépassé comptant pour ce qui a été réellement dépensé. Épargne : l'objectif
+ * du mois (ou ce qui a été versé s'il est plus élevé, ou si le mois est déclaré fait).
+ * Elle ne bouge pas quand ce qui est prévu arrive ; un imprévu la fait varier.
+ */
+export function monthBudgetBalance(s: State, m: string = month()) {
+  const monthly = stats(s, m);
+  const household = (t: Tx) => s.accounts.find((a) => a.id === t.account)?.group !== "personal";
+  const received = s.transactions.filter((t) =>
+    t.type === "income" && incomeBudgetMonth(t) === m && household(t),
+  ).reduce((sum, t) => sum + t.amount, 0);
+  const income = Math.max(monthly.plannedIncome, received);
+  const fixed = monthly.fixed;
+  // Dépassements des budgets du foyer (hors comptes personnels, qui ont leur enveloppe).
+  const overspent = s.categories.reduce((sum, c) => {
+    if (c.personalOwner || personalAccountForCategory(s, c.id)) return sum;
+    const spent = s.transactions.filter((t) =>
+      t.type === "expense" && t.category === c.id && !t.trip && !t.fixed && month(t.date) === m && household(t),
+    ).reduce((n, t) => n + t.amount, 0);
+    return sum + Math.max(0, spent - budget(c, m));
+  }, 0);
+  const variable = monthly.variable + overspent;
+  const target = Object.values(monthlyPlan(s, m).amounts).reduce((sum, n) => sum + n, 0);
+  const savings = (s.savingDoneMonths ?? []).includes(m) ? monthly.saved : Math.max(target, monthly.saved);
+  return { income, fixed, variable, overspent, savings, balance: income - fixed - variable - savings };
+}
+
 // kind « budget » : part estimée d'un budget variable restant, répartie sur
 // les jours restants (regroupée à l'affichage).
 export type DailyProjectionItem = { title: string; sub?: string; amount: number; kind?: "budget" };
@@ -1184,6 +1214,19 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   const previousPoints = isFuture ? dailyProjection(s, shiftMonth(m, -1)) : [];
   const startCash = previousPoints.length ? previousPoints[previousPoints.length - 1].balance : totals.cash;
 
+  // L'épargne part le jour où tombe le salaire qui la finance. Avec un salaire
+  // qui finance le mois suivant (versé le 27 pour le mois d'après), l'épargne de
+  // m+1 est déduite ce jour-là ; celle de m, encore due, part dès aujourd'hui.
+  // Pour un mois suivant, l'épargne de m a déjà été déduite dans la courbe de m-1.
+  const nextFunding = (s.salaryBudget ?? "next") === "next";
+  const salaryDay = (() => {
+    const monthlySources = (s.incomeSources ?? []).filter((src) => src.frequency === "monthly" && src.amount > 0);
+    const main = monthlySources.sort((a, b) => b.amount - a.amount)[0];
+    return Math.min(lastDay, Math.max(1, main?.day ?? s.salaryDay ?? 27));
+  })();
+  const salaryDate = dateAt(m, salaryDay) < firstProjectedDate ? firstProjectedDate : dateAt(m, salaryDay);
+  const savingsAtSalary = nextFunding ? monthEndAvailable(s, shiftMonth(m, 1)).savings : totals.savings;
+  const savingsNow = nextFunding && !isFuture ? totals.savings : 0;
   const points: DailyProjectionPoint[] = [];
   let committedCum = 0;
   let duesCum = 0;
@@ -1244,17 +1287,20 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
       incomeCum += a.amount;
     });
 
-    // Revenus restants sans date précise, épargne et projets : reportés au
-    // dernier jour.
+    if (day === realCutoffDay + 1 && savingsNow > 0) {
+      items.push({ title: "Épargne du mois à verser", amount: -savingsNow });
+      committedCum += savingsNow;
+    }
+    if (date === salaryDate && savingsAtSalary > 0) {
+      items.push({ title: nextFunding ? "Épargne de " + monthLabel(shiftMonth(m, 1)) : "Épargne du mois", sub: "Versée avec le salaire", amount: -savingsAtSalary });
+      committedCum += savingsAtSalary;
+    }
+    // Revenus restants sans date précise et projets : reportés au dernier jour.
     let endAdjust = 0;
     if (day === lastDay) {
       if (remainingIncomeAtEnd > 0) {
         items.push({ title: "Revenus restants", amount: remainingIncomeAtEnd });
         endAdjust += remainingIncomeAtEnd;
-      }
-      if (totals.savings > 0) {
-        items.push({ title: "Épargne restant à verser", amount: -totals.savings });
-        endAdjust -= totals.savings;
       }
       totals.projects.filter((p) => p.amount > 0).forEach((p) => {
         items.push({ title: p.project.name, amount: -p.amount });

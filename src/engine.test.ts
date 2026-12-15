@@ -31,6 +31,8 @@ import {
   salaryReminderFor,
   pendingSalaryEstimate,
   savingsBasis,
+  monthLabel,
+  monthBudgetBalance,
 } from "./engine";
 import {
   personalProjection,
@@ -77,6 +79,10 @@ function fixture() {
   s.income = 400000;
   return s;
 }
+// La courbe déduit l'épargne du mois suivant le jour du salaire qui la finance :
+// en fin de mois, elle vaut la balance de trésorerie moins cette épargne.
+const nextSavings = (s: ReturnType<typeof fixture>, m: string) => monthEndAvailable(s, shiftMonth(m, 1)).savings;
+
 test("disponible : balance prévue en fin de mois, stable tant que tout se passe comme prévu", () => {
   const s = fixture();
   const m = month();
@@ -154,7 +160,7 @@ test("projection quotidienne : rejoint exactement la balance prévisionnelle en 
   const totals = monthEndAvailable(s, m);
   assert.equal(points.length, Number(totals.end.slice(8, 10)));
   assert.equal(points[points.length - 1].date, totals.end);
-  assert.equal(points[points.length - 1].balance, totals.available);
+  assert.equal(points[points.length - 1].balance, totals.available - nextSavings(s, m));
 });
 test("projection quotidienne : un mois suivant rejoint aussi sa balance prévisionnelle", () => {
   const s = fixture();
@@ -163,7 +169,7 @@ test("projection quotidienne : un mois suivant rejoint aussi sa balance prévisi
     amount: 10000, start: dateAt(m1, 5), interval: 1, count: 1, kind: "fixed" }];
   const points = dailyProjection(s, m1);
   const totals = monthEndAvailable(s, m1);
-  assert.equal(points[points.length - 1].balance, totals.available);
+  assert.equal(points[points.length - 1].balance, totals.available - nextSavings(s, m1));
   // Rien n'a encore eu lieu ce mois-là : tous les jours sont projetés.
   assert.ok(points.every((p) => !p.real));
   // L'échéance du 5 apparaît ce jour-là précisément, pas avant ni après.
@@ -310,7 +316,7 @@ test("projection quotidienne : un revenu déjà daté apparaît à sa date, pas 
     description: "Salaire du mois d'après", account: "current" });
   const points = dailyProjection(s, m1);
   const totals = monthEndAvailable(s, m1);
-  assert.equal(points[points.length - 1].balance, totals.available);
+  assert.equal(points[points.length - 1].balance, totals.available - nextSavings(s, m1));
   const day12 = points.find((p) => p.date === dateAt(m1, 12));
   assert.ok(day12!.items.some((i) => i.title === "Salaire du mois d'après" && i.amount === 400000));
   // Pas de double comptage sur le dernier jour.
@@ -324,7 +330,7 @@ test("projection quotidienne : le salaire pas encore confirmé apparaît à son 
   const points = dailyProjection(s, m);
   const totals = monthEndAvailable(s, m);
   // Le total final ne change pas : seul l'endroit où il apparaît change.
-  assert.equal(points[points.length - 1].balance, totals.available);
+  assert.equal(points[points.length - 1].balance, totals.available - nextSavings(s, m));
   const salaryDate = dateAt(m, salaryDay);
   const salaryIndex = points.findIndex((p) => p.date === salaryDate);
   if (salaryIndex >= Number(today().slice(8, 10))) {
@@ -345,7 +351,7 @@ test("projection quotidienne : des revenus habituels confirmés n'apparaissent p
   s.income = 400000;
   const totals = monthEndAvailable(s, m);
   const points = dailyProjection(s, m);
-  assert.equal(points[points.length - 1].balance, totals.available);
+  assert.equal(points[points.length - 1].balance, totals.available - nextSavings(s, m));
   const salaryDay27Index = Number(dateAt(m, 27).slice(8, 10)) - 1;
   if (salaryDay27Index >= Number(today().slice(8, 10))) {
     const day27 = points[salaryDay27Index];
@@ -365,7 +371,7 @@ test("projection quotidienne : des revenus habituels confirmés n'apparaissent p
     // prévisionnelle (budget), qui elle ne bouge pas tant qu'aucune
     // transaction n'est saisie.
     assert.equal(monthEndAvailable(s, m).available, totals.available);
-    assert.equal(pointsAfter[pointsAfter.length - 1].balance, totals.available - 154000);
+    assert.equal(pointsAfter[pointsAfter.length - 1].balance, totals.available - nextSavings(s, m) - 154000);
   }
 });
 test("projection quotidienne : un revenu qui finance le mois suivant apparaît quand même sur le compte à sa date", () => {
@@ -393,7 +399,7 @@ test("projection quotidienne : un revenu qui finance le mois suivant apparaît q
     assert.ok(day27.items.some((i) => i.title === "Salaire Quentin" && i.amount === 154000));
     // La courbe (solde réel) encaisse ce revenu, contrairement à la balance
     // prévisionnelle qui reste volontairement disciplinée.
-    assert.equal(points[points.length - 1].balance, totals.available + 154000);
+    assert.equal(points[points.length - 1].balance, totals.available - nextSavings(s, m) + 154000);
   }
 });
 test("projection quotidienne : le mois suivant repart du solde réel de fin de mois, salaire du 27 compris", () => {
@@ -414,8 +420,8 @@ test("projection quotidienne : le mois suivant repart du solde réel de fin de m
     // Le salaire du 27, sur le compte fin de mois, n'est pas perdu au
     // passage au mois suivant : l'écart avec la balance prévisionnelle
     // (qui l'exclut) se retrouve tel quel.
-    assert.equal(current[current.length - 1].balance - monthEndAvailable(s, m).available, 154000);
-    assert.equal(next[next.length - 1].balance - monthEndAvailable(s, m1).available, 154000);
+    assert.equal(current[current.length - 1].balance - monthEndAvailable(s, m).available, 154000 - nextSavings(s, m));
+    assert.equal(next[next.length - 1].balance - monthEndAvailable(s, m1).available, 154000 - nextSavings(s, m1));
   }
 });
 test("revenu habituel reçu : marqué pour le mois où il tombe, rappel global synchronisé si tous le sont", () => {
@@ -1581,4 +1587,44 @@ test("épargne du mois : salaire saisi sans rattachement, ancien calcul (réel s
   s.transactions.push({ id: "a", type: "income", amount: 248000, date: today(), budgetMonth: m,
     description: "Salaire", account: "current", incomeType: "Salaire" });
   assert.equal(pendingSalaryEstimate(s, m), 0);
+});
+test("projection quotidienne : l'épargne part le jour du salaire qui la finance", () => {
+  const s = fixture();
+  const m1 = shiftMonth(month(), 1);
+  s.salaryDay = 27;
+  const points = dailyProjection(s, m1);
+  const day27 = points.find((p) => p.date === dateAt(m1, 27))!;
+  // Salaire du 27 (finance m+2) et épargne de m+2 le même jour.
+  const saving = day27.items.find((i) => i.title === "Épargne de " + monthLabel(shiftMonth(m1, 1)));
+  assert.equal(saving?.amount, -nextSavings(s, m1));
+  assert.ok(saving!.amount < 0);
+  // Plus rien en fin de mois, et l'épargne de m1 n'est pas reprise (déjà partie le 27 du mois précédent).
+  assert.ok(!points.at(-1)!.items.some((i) => i.title.startsWith("Épargne")));
+  assert.ok(!points.flatMap((p) => p.items).some((i) => i.title === "Épargne du mois à verser"));
+  // Mois en cours : l'épargne encore due part dès le premier jour projeté.
+  const m = month();
+  const current = dailyProjection(s, m);
+  const due = monthEndAvailable(s, m).savings;
+  const firstProjected = current.find((p) => !p.real);
+  if (firstProjected && due > 0) assert.ok(firstProjected.items.some((i) => i.title === "Épargne du mois à verser" && i.amount === -due));
+});
+test("balance prévisionnelle : revenus du mois − (dépenses + épargne)", () => {
+  const s = fixture();
+  const m = month();
+  // 4 000 € de revenus, 400 € de courses, 50 % épargnés (1 800 €) : il reste 1 800 €.
+  s.accounts[1].allocation = 50;
+  let b = monthBudgetBalance(s, m);
+  assert.equal(b.income, 400000);
+  assert.equal(b.variable, 40000);
+  assert.equal(b.savings, 180000);
+  assert.equal(b.balance, 180000);
+  // Ce qui est prévu ne la fait pas bouger : courses dans le budget, salaire reçu au montant prévu.
+  s.transactions.push({ id: "c", type: "expense", amount: 30000, date: today(), category: "food", account: "current", description: "Courses" });
+  s.transactions.push({ id: "sal", type: "income", amount: 400000, date: today(), budgetMonth: m, incomeType: "Salaire", account: "current", description: "Salaire" });
+  assert.equal(monthBudgetBalance(s, m).balance, 180000);
+  // Un imprévu la fait varier : dépassement de 150 € sur les courses.
+  s.transactions.push({ id: "c2", type: "expense", amount: 25000, date: today(), category: "food", account: "current", description: "Courses" });
+  b = monthBudgetBalance(s, m);
+  assert.equal(b.overspent, 15000);
+  assert.equal(b.balance, 165000);
 });
