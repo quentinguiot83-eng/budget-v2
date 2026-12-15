@@ -11,17 +11,17 @@ import "./quickEntry.css";
 
 import { api, rpc } from "./api";
 import { APP_VERSION_LABEL } from "./appVersion";
-import { month, monthLabel } from "./engine";
 import JoinedFoyerProfile from "./JoinedFoyerProfile";
 import AddPage from "./pages/AddPage";
 import ProgressiveSetupWizard from "./ProgressiveSetupWizard";
 import { applyInitialSetup } from "./SetupWizard";
 import TransactionSearch from "./TransactionSearch";
+import { MonthPicker } from "./app/MonthPicker";
 import { Form, BlockInfo, Modal } from "./ui";
 import { WimmWordmark } from "./WimmWordmark";
 import WelcomeHousehold from "./WelcomeHousehold";
 import { PAGE_HELP, PageHelp } from "./pageHelp";
-import { SlidersHorizontal, Wallet, Plus, Settings, Info, Bell, ChevronLeft, ChevronsLeft, ChevronRight, ChevronsRight, CalendarDays, ArrowUpRight, ArrowDownLeft, ArrowLeftRight, Check } from "lucide-react";
+import { SlidersHorizontal, Wallet, Plus, Settings, Info, Bell, ChevronLeft, CalendarDays, ArrowUpRight, ArrowDownLeft, ArrowLeftRight, Check } from "lucide-react";
 import { AnalysisDashboard, BankReconciliation, GuidedJourney, ProWorkspace, demoEnabled, field, forgetPendingInvitation, onboardingJourneyPreviewEnabled, onboardingPreviewEnabled, welcomePreviewEnabled, pendingHouseholdInvitation, themes } from "./app/shared";
 import { useWimmApp } from "./app/useWimmApp";
 import { buildView } from "./app/buildView";
@@ -450,26 +450,13 @@ export default function App() {
 
           </div>
           {[
-            "home",
             "budget",
             "wealth",
             "calendar",
             "fixed",
           ].includes(route) && (
-            <div className="month-picker month-picker-inline-arrows">
-              <div className="month-picker-arrow-group month-picker-arrow-group-prev">
-                {selectedMonth>month()&&<button className="month-reset icon" type="button" aria-label="Revenir au mois actuel" title="Mois actuel" onClick={()=>setMonth(month())}><ChevronsLeft size={19}/></button>}
-                <button className="icon" type="button" aria-label="Mois précédent" disabled={selectedMonth<=month()&&!previousRecordedMonth} onClick={()=>moveViewingMonth(-1)}><ChevronLeft size={18}/></button>
-              </div>
-              <label className="month-picker-current"><span aria-hidden="true">{monthLabel(selectedMonth)}</span>
-                <input type="month" aria-label="Choisir le mois affiché" min={recordedMonths[0]||month()} value={selectedMonth}
-                  onChange={e=>{const m=e.target.value;if(m&&(m>=month()||recordedMonths.includes(m)))setMonth(m);}}/>
-              </label>
-              <div className="month-picker-arrow-group month-picker-arrow-group-next">
-                <button className="icon" type="button" aria-label="Mois suivant" onClick={()=>moveViewingMonth(1)}><ChevronRight size={18}/></button>
-                {selectedMonth<month()&&<button className="month-reset icon" type="button" aria-label="Revenir au mois actuel" title="Mois actuel" onClick={()=>setMonth(month())}><ChevronsRight size={19}/></button>}
-              </div>
-            </div>
+            <MonthPicker selectedMonth={selectedMonth} setMonth={setMonth} moveViewingMonth={moveViewingMonth}
+              previousRecordedMonth={previousRecordedMonth} recordedMonths={recordedMonths}/>
           )}
         </div>
         <main className={"content" + (["home", "budget", "wealth", "trips", "projection", "pro"].includes(route) ? "" : " ws-classic")} data-screen={route}>
