@@ -8,6 +8,7 @@ import { wimmTargetBalance } from "../bankBalances";
 import { bankBalanceGaps } from "../bankSync";
 import type { WimmView } from "../app/buildView";
 import { LazyMonthBalanceChart } from "../app/shared";
+import { MonthPicker } from "../app/MonthPicker";
 
 const chevron = <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>;
 const calcLine = (label: string, value: number, sign: -1 | 1, sub?: string) => (
@@ -25,7 +26,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     historicalTripExpense, homeMonthSections, householdCashBalance, interestDue,
     interestReviewYear, monthBalancePoints, navigate, raiseRepeatedBudget, recentTransactions,
     repeatedBudgetAlerts, reviewAccountInterest, s, salaryAlert, salaryPlannedDate, salaryToConfirm,
-    savingMonthMarkedDone, savingsPanel, savingsTarget, selectedMonth,
+    savingMonthMarkedDone, savingsPanel, savingsTarget, selectedMonth, setMonth, moveViewingMonth, previousRecordedMonth, recordedMonths,
     setTxCategoryFilter, setTxFilter,
     totals, txDetails, txRows,
   } = view;
@@ -65,6 +66,31 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     </button>
   </>);
 
+  const monthBalance = historicalIncome - historicalExpenses;
+  const showIncome = () => explain(
+    "Revenus · "+monthLabel(selectedMonth),
+    <div><p className="muted">Revenus réellement reçus et affectés à ce mois budgétaire ({historical.revenues.length} opération(s)).</p>
+      {historical.revenues.length ? txRows(historical.revenues) : <p>Aucun revenu enregistré.</p>}</div>
+  );
+  const showExpenses = () => explain(
+    "Dépenses · "+monthLabel(selectedMonth),
+    <div><p className="muted">Achats enregistrés du mois, voyages inclus, sans virements entre comptes ({historical.expenses.length} opération(s)).</p>
+      {historical.expenses.length ? txRows(historical.expenses) : <p>Aucune dépense enregistrée.</p>}</div>
+  );
+  const reviewInfo = () => explain("Bilan de " + monthLabel(selectedMonth), <>
+    <p>Le bilan ne reprend que des opérations enregistrées, vérifiables sur le relevé.</p>
+    <div className="calc-list">
+      {calcLine("Revenus du mois", historicalIncome, 1, "Suivent le mois budgétaire : un salaire de fin de mois peut financer le mois suivant")}
+      {calcLine("Dépenses du quotidien", historical.ordinarySpending, -1)}
+      {historicalTripExpense > 0 && calcLine("Dépenses de voyages", historicalTripExpense, -1)}
+    </div>
+    <div className={"calc-total" + (monthBalance < 0 ? " is-negative" : "")}>
+      <span>Balance du mois</span>
+      <strong className={monthBalance < 0 ? "negative-money" : "positive-money"}>{money(monthBalance)}</strong>
+    </div>
+    <p className="calc-note">Les dépenses suivent leur date bancaire. Les virements internes ne sont pas des dépenses. L’épargne transférée est affichée à part.</p>
+  </>);
+
   return (
     <div className="ws-stack wimm-home">
       {homeMonthSections.showInteractiveDashboard && selectedMonth === month() && <FirstSteps view={view}/>}
@@ -82,7 +108,40 @@ export default function HomeScreen({ view }: { view: WimmView }) {
               <RefreshCw size={15} aria-hidden="true"/> {bankLink.expired ? "Reconnecter " + bankLink.aspsp : "Synchroniser " + bankLink.aspsp}
             </button>
           )}
-          {homeMonthSections.showInteractiveDashboard && (
+        </section>
+      )}
+
+      <div className="page-heading home-month-heading">
+        <MonthPicker selectedMonth={selectedMonth} setMonth={setMonth} moveViewingMonth={moveViewingMonth}
+          previousRecordedMonth={previousRecordedMonth} recordedMonths={recordedMonths}/>
+      </div>
+
+      {homeMonthSections.showMonthlyReview && (
+        <section className="ws-card home-month-card home-monthly-report" aria-label={"Bilan financier de "+monthLabel(selectedMonth)}>
+          <div className="ws-hero-figures ws-hero-figures-3">
+            <button type="button" className="is-income" onClick={showIncome} aria-label={"Revenus du mois : " + money(historicalIncome) + ". Voir les " + historical.revenues.length + " opération(s)"}>
+              <span className="ws-muted">Revenus</span>
+              <span className="ws-hero-figure ws-positive">{money(historicalIncome)}</span>
+            </button>
+            <button type="button" className="is-expense" onClick={showExpenses} aria-label={"Dépenses du mois : " + money(historicalExpenses) + ". Voir les " + historical.expenses.length + " opération(s)"}>
+              <span className="ws-muted">Dépenses</span>
+              <span className="ws-hero-figure">{money(historicalExpenses)}</span>
+            </button>
+            <button type="button" className="is-savings" onClick={() => navigate("wealth")} aria-label={"Épargne transférée : " + money(historicalSavings) + ". Voir le patrimoine"}>
+              <span className="ws-muted">Épargne</span>
+              <span className="ws-hero-figure">{money(historicalSavings)}</span>
+            </button>
+            <div className={monthBalance < 0 ? "is-negative" : monthBalance > 0 ? "is-positive" : undefined}>
+              <span className="ws-head-title"><span className="ws-muted">Balance du mois</span>
+                <button type="button" className="ws-info" aria-label="Détail du bilan" onClick={reviewInfo}><Info size={16}/></button></span>
+              <span className={`ws-hero-figure${monthBalance > 0 ? " ws-positive" : monthBalance < 0 ? " ws-negative" : ""}`}>{money(monthBalance)}</span>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {homeMonthSections.showInteractiveDashboard && (
+        <section className="ws-card home-month-card" aria-label={"Mois de " + monthLabel(selectedMonth)}>
             <div className="ws-hero-figures ws-hero-figures-3" data-tour="home-available">
               <button type="button" className="is-income" data-tour="home-income" onClick={() => { navigate("transactions"); setTxFilter("income"); }}
                 aria-label={"Revenus du mois : " + money(totals.income) + ". Voir les revenus"}>
@@ -106,7 +165,6 @@ export default function HomeScreen({ view }: { view: WimmView }) {
                 </div>
               )}
             </div>
-          )}
         </section>
       )}
 
@@ -130,53 +188,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
       )}
 
       {homeMonthSections.showMonthlyReview && (() => {
-        const monthBalance = historicalIncome - historicalExpenses;
-        const showIncome = () => explain(
-          "Revenus · "+monthLabel(selectedMonth),
-          <div><p className="muted">Revenus réellement reçus et affectés à ce mois budgétaire ({historical.revenues.length} opération(s)).</p>
-            {historical.revenues.length ? txRows(historical.revenues) : <p>Aucun revenu enregistré.</p>}</div>
-        );
-        const showExpenses = () => explain(
-          "Dépenses · "+monthLabel(selectedMonth),
-          <div><p className="muted">Achats enregistrés du mois, voyages inclus, sans virements entre comptes ({historical.expenses.length} opération(s)).</p>
-            {historical.expenses.length ? txRows(historical.expenses) : <p>Aucune dépense enregistrée.</p>}</div>
-        );
-        const reviewInfo = () => explain("Bilan de " + monthLabel(selectedMonth), <>
-          <p>Le bilan ne reprend que des opérations enregistrées, vérifiables sur le relevé.</p>
-          <div className="calc-list">
-            {calcLine("Revenus du mois", historicalIncome, 1, "Suivent le mois budgétaire : un salaire de fin de mois peut financer le mois suivant")}
-            {calcLine("Dépenses du quotidien", historical.ordinarySpending, -1)}
-            {historicalTripExpense > 0 && calcLine("Dépenses de voyages", historicalTripExpense, -1)}
-          </div>
-          <div className={"calc-total" + (monthBalance < 0 ? " is-negative" : "")}>
-            <span>Balance du mois</span>
-            <strong className={monthBalance < 0 ? "negative-money" : "positive-money"}>{money(monthBalance)}</strong>
-          </div>
-          <p className="calc-note">Les dépenses suivent leur date bancaire. Les virements internes ne sont pas des dépenses. L’épargne transférée est affichée à part.</p>
-        </>);
         return (<>
-          <section className="ws-card ws-hero home-monthly-report" aria-label={"Bilan financier de "+monthLabel(selectedMonth)}>
-            <span className="ws-head-title">
-              <span className="ws-muted">Balance de {monthLabel(selectedMonth)}</span>
-              <button type="button" className="ws-info" aria-label="Détail du bilan" onClick={reviewInfo}><Info size={16}/></button>
-            </span>
-            <span className={`ws-key${monthBalance < 0 ? " ws-negative" : ""}`}>{money(monthBalance)}</span>
-            <span className="ws-muted">Revenus − dépenses réelles · opérations vérifiables</span>
-            <div className="ws-hero-figures ws-hero-figures-3">
-              <button type="button" className="is-income" onClick={showIncome} aria-label={"Revenus du mois : " + money(historicalIncome) + ". Voir les " + historical.revenues.length + " opération(s)"}>
-                <span className="ws-muted">Revenus</span>
-                <span className="ws-hero-figure ws-positive">{money(historicalIncome)}</span>
-              </button>
-              <button type="button" className="is-expense" onClick={showExpenses} aria-label={"Dépenses du mois : " + money(historicalExpenses) + ". Voir les " + historical.expenses.length + " opération(s)"}>
-                <span className="ws-muted">Dépenses</span>
-                <span className="ws-hero-figure">{money(historicalExpenses)}</span>
-              </button>
-              <button type="button" className="is-savings" onClick={() => navigate("wealth")} aria-label={"Épargne transférée : " + money(historicalSavings) + ". Voir le patrimoine"}>
-                <span className="ws-muted">Épargne</span>
-                <span className="ws-hero-figure">{money(historicalSavings)}</span>
-              </button>
-            </div>
-          </section>
           {!!historicalCategories.length && (
             <section className="ws-card ws-list" aria-label={"Répartition des dépenses de " + monthLabel(selectedMonth)}>
               <h2 className="ws-card-title" style={{ paddingTop: 12 }}>Répartition des dépenses</h2>
