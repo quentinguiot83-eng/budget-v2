@@ -1,14 +1,15 @@
-import { monthLabel, money, previousDate, today, dateLabel } from "../engine";
+import { monthLabel, money, previousDate, today, dateLabel, personalBudgetEnvelope } from "../engine";
 import { SortableList } from "../SortableList";
 import SwipeActions from "../SwipeActions";
 import { BlockInfo } from "../ui";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowLeftRight } from "lucide-react";
 import type { WimmView } from "../app/buildView";
 
 export default function FixedExpensesScreen({ view }: { view: WimmView }) {
   const {
-    change, confirmAction, editRule, fixedRemaining, s, selectedMonth, totals,
+    change, confirmAction, editCategory, editRule, fixedRemaining, s, selectedMonth, showError, totals, transferPersonal,
   } = view;
+  const personalFixed = totals.forecast ? [] : s.categories.filter(c => c.personalFixed && c.personalOwner && !c.archived);
   const percent = totals.fixed > 0 ? Math.round(totals.fixedPaid / totals.fixed * 100) : 0;
   const active = s.rules.filter(r => r.kind === "fixed" && (!r.end || r.end >= selectedMonth + "-01"));
   const rhythm = (n: number) => n === 1 ? "Mensuel" : n === 3 ? "Trimestriel" : "Annuel";
@@ -55,7 +56,28 @@ export default function FixedExpensesScreen({ view }: { view: WimmView }) {
             </button>
           </SwipeActions>
         ))}</SortableList>
-        {!s.rules.some((r) => r.kind === "fixed") && (
+        {personalFixed.map(c => {
+          const envelope = personalBudgetEnvelope(s, c.personalOwner!, c.id, selectedMonth, c.personalSince);
+          return (
+            <SwipeActions key={"perso-" + c.id} label={c.name} className="fixed-swipe-row" actions={[
+              { label: "Modifier", icon: <Pencil size={17}/>, onClick: () => editCategory(c) },
+              { label: "Variable", icon: <ArrowLeftRight size={17}/>, onClick: () => void change(d => {
+                const target = d.categories.find(x => x.id === c.id);
+                if (!target) throw Error("Budget introuvable.");
+                delete target.personalFixed;
+              }, c.name + " repasse en budget du quotidien").catch(showError) },
+            ]}>
+              <button type="button" className="ws-row" onClick={() => envelope.remaining > 0 ? transferPersonal(c) : editCategory(c)}>
+                <span className="ws-row-main">
+                  <span className="ws-row-title">{c.name}</span>
+                  <span className="ws-row-sub">Budget perso · {envelope.remaining > 0 ? money(envelope.remaining) + " à virer" : "viré ce mois-ci"}</span>
+                </span>
+                <span className="ws-amount">{money(envelope.available)}</span>
+              </button>
+            </SwipeActions>
+          );
+        })}
+        {!s.rules.some((r) => r.kind === "fixed") && !personalFixed.length && (
           <div className="ws-empty">
             <p className="ws-text"><strong>Aucune charge fixe</strong></p>
             <p className="ws-muted">Loyer, assurance, abonnements…</p>

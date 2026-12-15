@@ -102,9 +102,9 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
         ), type: "emoji" },
         amountField(
           "variable",
-          "Budget variable mensuel (€)",
+          c?.personalOwner ? "Budget mensuel du compte perso (€)" : "Budget variable mensuel (€)",
           c ? budget(c, month()) : 0,
-          "La part fixe est calculée à partir des échéances.",
+          c?.personalOwner ? "Montant viré chaque mois vers le compte perso." : "La part fixe est calculée à partir des échéances.",
         ),
         field("effective", "À partir du mois", month(), "month", "Les prévisions des mois terminés restent figées."),
       ],
@@ -445,7 +445,9 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
           (
             !(variableOnly || historicalVariableOnly) ||
             categoryVariableBudget(c) > 0
-          ) && (!fixedOnly || categoryVariableBudget(c) <= 0),
+          ) && (!fixedOnly || categoryVariableBudget(c) <= 0)
+          // Un budget perso passé en charge fixe s'affiche dans l'onglet Fixes.
+          && !c.personalFixed,
       )
       // On the home screen only: order by the share of each variable budget
       // used, so a small almost-exhausted envelope isn't hidden by a big one.
@@ -636,6 +638,15 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
                   <ArrowLeftRight size={16} aria-hidden="true" />
                   Virer depuis le compte commun
                 </button>
+                {c.personalOwner && (
+                  <button type="button" className="ws-link" onClick={() => void change(d => {
+                    const target = d.categories.find(x => x.id === c.id);
+                    if (!target) throw Error("Budget introuvable.");
+                    target.personalFixed = true;
+                  }, c.name + " passe en charge fixe").catch(showError)}>
+                    Passer en charge fixe
+                  </button>
+                )}
                 <p className="ws-muted">Les achats et le solde du compte personnel restent privés.
                   {legacyPersonal && !c.personalOwner ? " Ancien compte : migration possible dans l’onglet Compte perso." : ""}</p>
               </div>

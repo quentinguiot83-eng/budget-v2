@@ -57,6 +57,10 @@ export type Category = {
 
   personalSince?: string;
 
+  /** Budget perso traité comme une charge fixe : compté dans les charges
+   * fixes et affiché dans Fixes, plus dans les budgets du quotidien. */
+  personalFixed?: boolean;
+
 };
 
 export type Rule = {
@@ -1122,7 +1126,12 @@ export function monthBudgetBalance(s: State, m: string = month()) {
   const upcomingTx = s.transactions.filter((t) =>
     t.type === "expense" && !t.trip && month(t.date) === m && t.date > today() && household(t.account),
   ).reduce((sum, t) => sum + t.amount, 0);
-  const upcoming = upcomingDues + upcomingTx;
+  // Budgets perso passés en charge fixe : le reste à virer est une dépense à venir.
+  const fixedPersonalIds = new Set(s.categories.filter((c) => c.personalFixed).map((c) => c.id));
+  const personalTransfers = monthly.tx.filter(isPersonalBudgetExpense);
+  const sentFixed = personalTransfers.filter((t) => fixedPersonalIds.has(t.category || "")).reduce((n, t) => n + t.amount, 0);
+  const personalFixedPlanned = Math.max(0, monthly.fixed - monthly.scheduled.reduce((sum, d) => sum + d.rule.amount, 0));
+  const upcoming = upcomingDues + upcomingTx + (fixedPersonalIds.size ? Math.max(0, personalFixedPlanned - sentFixed) : 0);
   // Budget restant : ce qui reste à dépenser dans chaque budget du quotidien
   // (un budget dépassé ne compte pas en négatif : le dépassement est déjà
   // dans les dépenses faites).
@@ -1138,7 +1147,7 @@ export function monthBudgetBalance(s: State, m: string = month()) {
   }, 0);
   // Enveloppes personnelles : restant = enveloppes du mois − virements déjà faits.
   const personalPlanned = Math.max(0, monthly.variable - householdBudgets);
-  const personalSent = monthly.tx.filter(isPersonalBudgetExpense).reduce((n, t) => n + t.amount, 0);
+  const personalSent = personalTransfers.filter((t) => !fixedPersonalIds.has(t.category || "")).reduce((n, t) => n + t.amount, 0);
   const budgetRemaining = householdRemaining + Math.max(0, personalPlanned - personalSent);
   return { income, spent, upcoming, budgetRemaining, balance: income - spent - upcoming - budgetRemaining };
 }
@@ -1653,7 +1662,8 @@ export function stats(
 
   const forecast = frozenForecast(s, m);
   const plannedIncome = forecast?.income ?? s.income;
-  const fixed = forecast?.fixed ?? scheduled.reduce((n, d) => n + d.rule.amount, 0);
+  // Budgets perso passés en charge fixe : retirés des variables, ajoutés aux fixes.
+  let personalFixedAmount = 0;
 
   // Pour une catégorie liée à un compte personnel :
   // budget perso total - mensualités déjà comptées en charges fixes.
@@ -1691,16 +1701,16 @@ export function stats(
 
     // Les avances ne s'ajoutent pas au budget :
     // elles consomment une partie de l'enveloppe existante.
-    return (
-      n +
-      Math.max(
-        0,
-        envelope.available -
-          fixedInsideEnvelope,
-      )
-    );
+    const personalAmount = Math.max(0, envelope.available - fixedInsideEnvelope);
+    if (c.personalFixed) {
+      personalFixedAmount += personalAmount;
+      return n;
+    }
+    return n + personalAmount;
 
   }, 0);
+
+  const fixed = forecast?.fixed ?? scheduled.reduce((n, d) => n + d.rule.amount, 0) + personalFixedAmount;
 
   const income = s.transactions
     .filter(
@@ -1725,8 +1735,10 @@ export function stats(
     )
     .reduce((n, t) => n + t.amount, 0);
 
+  const personalFixedIds = new Set(s.categories.filter((c) => c.personalFixed).map((c) => c.id));
   const fixedPaid = tx
-    .filter((t) => t.type === "expense" && t.fixed && !t.trip)
+    .filter((t) => (t.type === "expense" && t.fixed && !t.trip) ||
+      (isPersonalBudgetExpense(t) && personalFixedIds.has(t.category || "")))
     .reduce((n, t) => n + t.amount, 0);
 
   const spending = tx
