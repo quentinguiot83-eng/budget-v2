@@ -41,6 +41,7 @@ const groups: SettingsGroup[] = [
     items: [
       { id: "membres", title: "Membres du foyer", description: "Invitations et gestion du foyer", icon: Users },
       { id: "salaire", title: "Revenus", description: "Revenus habituels, mois financé et rappel", icon: CalendarDays },
+      { id: "suivi", title: "Début du suivi", description: "Ignorer les premiers mois saisis partiellement", icon: History },
       { id: "banque", title: "Connexion bancaire", description: "Synchroniser tes comptes en lecture seule", icon: Landmark },
       { id: "archives", title: "Catégories archivées", description: "Consulter et supprimer les archives", icon: Archive },
     ],

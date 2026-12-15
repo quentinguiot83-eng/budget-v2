@@ -432,6 +432,28 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
         </div>
       </section>
 )}
+      {settingsDetail === "suivi" && (
+<section className="card settings-tracking-card">
+        <div className="section-head"><div className="block-title"><h2>Début du suivi</h2>
+          <BlockInfo title="Début du suivi"><p>Les mois précédents restent enregistrés et comptent toujours dans le solde de tes comptes. Ils sont seulement ignorés par l’analyse, les bilans des mois passés, les comparaisons et les alertes de budget.</p></BlockInfo></div></div>
+        <p className="muted">{s.trackingStart
+          ? "Wimm suit ton foyer depuis " + monthLabel(s.trackingStart) + ". Les mois d’avant sont ignorés dans l’analyse et les bilans."
+          : "Wimm prend en compte tous les mois depuis ta première opération."}</p>
+        <form className="settings-tracking-form" onSubmit={e => {
+          e.preventDefault();
+          const value = String(new FormData(e.currentTarget).get("trackingStart") || "");
+          if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value > month()) { showError(new Error("Choisis un mois passé ou le mois en cours.")); return; }
+          void change(d => { d.trackingStart = value; }, "Début du suivi : " + monthLabel(value));
+        }}>
+          <label>Suivi depuis
+            <input type="month" name="trackingStart" max={month()} defaultValue={s.trackingStart || month()} key={s.trackingStart || "none"} required />
+          </label>
+          <button type="submit" className="primary">Enregistrer</button>
+        </form>
+        {s.trackingStart && <button type="button" className="text" onClick={() =>
+          void change(d => { delete d.trackingStart; }, "Suivi depuis la première opération")}>Prendre en compte tous les mois</button>}
+      </section>
+)}
       {settingsDetail === "archives" && (
 <section className="card archived-category-settings">
         <h2>Catégories archivées</h2>

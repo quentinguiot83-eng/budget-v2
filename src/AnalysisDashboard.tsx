@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Send, Sparkles } from "lucide-react";
-import { dateAt, money, month, monthLabel, shiftMonth, today, type State } from "./engine";
+import { dateAt, money, month, monthLabel, shiftMonth, today, withTrackingStart, type State } from "./engine";
 import { financialAnalysis, monthlyFlows, resolveAnalysisRange, type DashboardMode } from "./analysisDashboard";
 
 const Chart = lazy(() => import("./Charts"));
@@ -18,7 +18,9 @@ const suggestions = [
 const ASSISTANT_READY = false;
 const percent = (part: number, total: number) => total > 0 ? Math.round(part / total * 100) : 0;
 
-export default function AnalysisDashboard({ state, selectedMonth }: { state: State; selectedMonth: string }) {
+export default function AnalysisDashboard({ state: fullState, selectedMonth }: { state: State; selectedMonth: string }) {
+  // Les mois avant le début du suivi (Réglages → Foyer) sont ignorés.
+  const state = useMemo(() => withTrackingStart(fullState), [fullState]);
   const anchorStart = selectedMonth <= month() ? selectedMonth : month();
   const [mode, setMode] = useState<DashboardMode>("1");
   const [anchor, setAnchor] = useState(month());
@@ -64,7 +66,7 @@ export default function AnalysisDashboard({ state, selectedMonth }: { state: Sta
         </div>
       ) : (
         <div className="analysis-v2-nav">
-          <button type="button" className="ws-icon-button" aria-label="Période précédente" onClick={() => move(-1)}><ChevronLeft size={18} /></button>
+          <button type="button" className="ws-icon-button" aria-label="Période précédente" disabled={!!fullState.trackingStart && range.startMonth <= fullState.trackingStart} onClick={() => move(-1)}><ChevronLeft size={18} /></button>
           <strong>{periodLabel}</strong>
           <button type="button" className="ws-icon-button" aria-label="Période suivante" disabled={anchor >= month()} onClick={() => move(1)}><ChevronRight size={18} /></button>
         </div>
