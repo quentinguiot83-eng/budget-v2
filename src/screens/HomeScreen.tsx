@@ -1,7 +1,7 @@
 import { Suspense, useState } from "react";
 import { dateLabel, money, balance, today, month, monthLabel, estimatedAnnualInterest, isPersonalBudgetExpense, expenseBudgetMonth, monthBudgetBalance } from "../engine";
 import FirstSteps from "../FirstSteps";
-import { Row, Progress } from "../ui";
+import { Row } from "../ui";
 import { Info, ChevronRight, ChevronDown, Coins, CalendarDays, Bell, Wallet, RefreshCw } from "lucide-react";
 import { requestBankAutosync, useBankBalances, useBankStatus } from "../bankConnection";
 import { wimmTargetBalance } from "../bankBalances";
@@ -10,6 +10,12 @@ import type { WimmView } from "../app/buildView";
 import { LazyMonthBalanceChart } from "../app/shared";
 
 const chevron = <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>;
+const calcLine = (label: string, value: number, sign: -1 | 1, sub?: string) => (
+  <div className="calc-row">
+    <span><span>{label}</span>{sub && <small>{sub}</small>}</span>
+    <strong className={sign < 0 ? "negative-money" : "positive-money"}>{sign < 0 ? "− " : "+ "}{money(value)}</strong>
+  </div>
+);
 
 export default function HomeScreen({ view }: { view: WimmView }) {
   const {
@@ -123,63 +129,86 @@ export default function HomeScreen({ view }: { view: WimmView }) {
         </details>
       )}
 
-      {homeMonthSections.showMonthlyReview && <section className="card home-monthly-report" aria-label={"Bilan financier de "+monthLabel(selectedMonth)}>
-        <div className="section-head"><h2>Bilan de {monthLabel(selectedMonth)}</h2><span className="muted">Opérations vérifiables</span></div>
-        <div className="home-remaining-grid home-income-expenses">
-          <div className="home-remaining-card home-income">
-            <span className="muted">Revenus du mois</span><strong>{money(historicalIncome)}</strong>
-            <button type="button" className="text" onClick={() => explain(
-              "Revenus · "+monthLabel(selectedMonth),
-              <div><p className="muted">Revenus réellement reçus et affectés à ce mois budgétaire ({historical.revenues.length} opération(s)).</p>
-                {historical.revenues.length ? txRows(historical.revenues) : <p>Aucun revenu enregistré.</p>}</div>
-            )}>Voir {historical.revenues.length} opération(s) <ChevronRight size={15}/></button>
+      {homeMonthSections.showMonthlyReview && (() => {
+        const monthBalance = historicalIncome - historicalExpenses;
+        const showIncome = () => explain(
+          "Revenus · "+monthLabel(selectedMonth),
+          <div><p className="muted">Revenus réellement reçus et affectés à ce mois budgétaire ({historical.revenues.length} opération(s)).</p>
+            {historical.revenues.length ? txRows(historical.revenues) : <p>Aucun revenu enregistré.</p>}</div>
+        );
+        const showExpenses = () => explain(
+          "Dépenses · "+monthLabel(selectedMonth),
+          <div><p className="muted">Achats enregistrés du mois, voyages inclus, sans virements entre comptes ({historical.expenses.length} opération(s)).</p>
+            {historical.expenses.length ? txRows(historical.expenses) : <p>Aucune dépense enregistrée.</p>}</div>
+        );
+        const reviewInfo = () => explain("Bilan de " + monthLabel(selectedMonth), <>
+          <p>Le bilan ne reprend que des opérations enregistrées, vérifiables sur le relevé.</p>
+          <div className="calc-list">
+            {calcLine("Revenus du mois", historicalIncome, 1, "Suivent le mois budgétaire : un salaire de fin de mois peut financer le mois suivant")}
+            {calcLine("Dépenses du quotidien", historical.ordinarySpending, -1)}
+            {historicalTripExpense > 0 && calcLine("Dépenses de voyages", historicalTripExpense, -1)}
           </div>
-          <div className="home-remaining-card home-expenses">
-            <span className="muted">Dépenses réelles</span><strong>{money(historicalExpenses)}</strong>
-            <button type="button" className="text" onClick={() => explain(
-              "Dépenses · "+monthLabel(selectedMonth),
-              <div><p className="muted">Achats enregistrés du mois, voyages inclus, sans virements entre comptes ({historical.expenses.length} opération(s)).</p>
-                {historical.expenses.length ? txRows(historical.expenses) : <p>Aucune dépense enregistrée.</p>}</div>
-            )}>Voir {historical.expenses.length} opération(s) <ChevronRight size={15}/></button>
+          <div className={"calc-total" + (monthBalance < 0 ? " is-negative" : "")}>
+            <span>Balance du mois</span>
+            <strong className={monthBalance < 0 ? "negative-money" : "positive-money"}>{money(monthBalance)}</strong>
           </div>
-          <div className="home-remaining-card"><span className="muted">Balance du mois</span><strong className={historicalIncome-historicalExpenses<0?"negative-money":"positive-money"}>{money(historicalIncome-historicalExpenses)}</strong></div>
-          <div className="home-remaining-card"><span className="muted">Épargne transférée</span><strong>{money(historicalSavings)}</strong></div>
-        </div>
-        <div className="home-report-breakdown">
-          <div><span>Dépenses du quotidien</span><strong>{money(historical.ordinarySpending)}</strong></div>
-          <div><span>Dépenses de voyages</span><strong>{money(historicalTripExpense)}</strong></div>
-        </div>
-        <p className="muted">Les revenus suivent le mois budgétaire (un salaire versé en fin de mois peut financer le mois suivant). Les dépenses suivent leur date bancaire. Les virements internes ne sont pas des dépenses.</p>
-        {!!historicalCategories.length&&<div className="home-monthly-categories"><h3>Répartition des dépenses</h3>
-          {historicalCategories.map(c => (
-            <div className="home-monthly-category" key={c.id}>
-              {c.tripId ? (
-                <button
-                  type="button"
-                  className="home-monthly-trip-link"
-                  aria-label={`Voir les dépenses du voyage ${c.name} : ${money(c.amount)}`}
-                  onClick={() => {
-                    const tripExpenses = historical.expenses.filter(t => t.trip === c.tripId);
-                    explain(
-                      `Dépenses du voyage · ${c.name}`,
-                      <div>
-                        <p className="muted">{tripExpenses.length} dépense(s) enregistrée(s) pour {monthLabel(selectedMonth)} · {money(c.amount)}</p>
-                        {txRows(tripExpenses)}
-                      </div>,
-                    );
-                  }}
-                >
-                  <span>{c.name}</span>
-                  <span className="home-monthly-trip-amount"><strong>{money(c.amount)}</strong><ChevronRight size={16} aria-hidden="true"/></span>
-                </button>
-              ) : (
-                <><span>{c.name}</span><strong>{money(c.amount)}</strong></>
-              )}
-              <Progress value={c.amount} max={Math.max(1,historicalExpenses)}/>
+          <p className="calc-note">Les dépenses suivent leur date bancaire. Les virements internes ne sont pas des dépenses. L’épargne transférée est affichée à part.</p>
+        </>);
+        return (<>
+          <section className="ws-card ws-hero home-monthly-report" aria-label={"Bilan financier de "+monthLabel(selectedMonth)}>
+            <span className="ws-head-title">
+              <span className="ws-muted">Balance de {monthLabel(selectedMonth)}</span>
+              <button type="button" className="ws-info" aria-label="Détail du bilan" onClick={reviewInfo}><Info size={16}/></button>
+            </span>
+            <span className={`ws-key${monthBalance < 0 ? " ws-negative" : ""}`}>{money(monthBalance)}</span>
+            <span className="ws-muted">Revenus − dépenses réelles · opérations vérifiables</span>
+            <div className="ws-hero-figures ws-hero-figures-3">
+              <button type="button" onClick={showIncome} aria-label={"Revenus du mois : " + money(historicalIncome) + ". Voir les " + historical.revenues.length + " opération(s)"}>
+                <span className="ws-muted">Revenus</span>
+                <span className="ws-hero-figure ws-positive">{money(historicalIncome)}</span>
+              </button>
+              <button type="button" onClick={showExpenses} aria-label={"Dépenses du mois : " + money(historicalExpenses) + ". Voir les " + historical.expenses.length + " opération(s)"}>
+                <span className="ws-muted">Dépenses</span>
+                <span className="ws-hero-figure">{money(historicalExpenses)}</span>
+              </button>
+              <button type="button" onClick={() => navigate("wealth")} aria-label={"Épargne transférée : " + money(historicalSavings) + ". Voir le patrimoine"}>
+                <span className="ws-muted">Épargne</span>
+                <span className="ws-hero-figure">{money(historicalSavings)}</span>
+              </button>
             </div>
-          ))}
-        </div>}
-      </section>}
+          </section>
+          {!!historicalCategories.length && (
+            <section className="ws-card ws-list" aria-label={"Répartition des dépenses de " + monthLabel(selectedMonth)}>
+              <h2 className="ws-card-title" style={{ paddingTop: 12 }}>Répartition des dépenses</h2>
+              {historicalCategories.map(c => {
+                const open = () => {
+                  const list = c.tripId ? historical.expenses.filter(t => t.trip === c.tripId)
+                    : historical.expenses.filter(t => !t.trip && "category:" + (t.category ?? "") === c.id);
+                  explain(
+                    (c.tripId ? "Dépenses du voyage · " : "Dépenses · ") + c.name,
+                    <div>
+                      <p className="muted">{list.length} dépense(s) enregistrée(s) pour {monthLabel(selectedMonth)} · {money(c.amount)}</p>
+                      {list.length ? txRows(list) : <p>Aucune dépense enregistrée.</p>}
+                    </div>,
+                  );
+                };
+                const share = historicalExpenses > 0 ? Math.round(c.amount / historicalExpenses * 100) : 0;
+                return (
+                  <button type="button" className="ws-budget-item" key={c.id} onClick={open}
+                    aria-label={`Voir les dépenses ${c.name} : ${money(c.amount)}`}
+                    style={{ border: 0, background: "none", font: "inherit", textAlign: "left", width: "100%" }}>
+                    <span className="ws-budget-foot">
+                      <span className="ws-row-title">{c.name}</span>
+                      <span className="ws-muted"><strong className="ws-amount" style={{ color: "var(--ink)" }}>{money(c.amount)}</strong> · {share} %</span>
+                    </span>
+                    <span className="ws-progress is-thin" aria-hidden="true"><span style={{ width: Math.min(100, share) + "%" }}/></span>
+                  </button>
+                );
+              })}
+            </section>
+          )}
+        </>);
+      })()}
 
       {homeMonthSections.showInteractiveDashboard && (<>
         {/* Le compte perso s'ouvre avec le sélecteur Foyer · Perso · Pro en haut. */}
