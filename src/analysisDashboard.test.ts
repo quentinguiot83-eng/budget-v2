@@ -102,10 +102,31 @@ test("custom date boundaries exclude transactions outside the window", () => {
   assert.equal(result.fixed, 0);
 });
 
-test("flux mensuels : revenus, dépenses voyages inclus et épargne, sans achats privés", () => {
+test("flux mensuels : revenus, dépenses hors voyages et épargne, sans achats privés", () => {
   const state = fixture();
   const [sept, oct] = monthlyFlows(state, ["2025-09", "2025-10"]);
   assert.deepEqual([sept.income, sept.spent, sept.savings], [0, 2500, 0]);
-  // 7 000 fixe + 4 000 courses + 3 000 et 2 000 vers perso + 6 000 voyage ; l'achat privé est exclu.
-  assert.deepEqual([oct.income, oct.spent, oct.savings], [50000, 22000, 10000]);
+  // 7 000 fixe + 4 000 courses + 3 000 et 2 000 vers perso ; voyage et achat privé exclus.
+  assert.deepEqual([oct.income, oct.spent, oct.savings], [50000, 16000, 10000]);
+});
+
+test("analyse au mois : salaire, épargne et budget perso suivent le mois budgétaire comme l'accueil", () => {
+  const state = fixture();
+  state.transactions.push(
+    { id: "sal-next", type: "income", incomeType: "Salaire", budgetMonth: "2025-11", date: "2025-10-27", account: "current", amount: 300000, description: "Salaire de novembre" },
+    { id: "save-next", type: "transfer", savingMonth: "2025-11", date: "2025-10-27", account: "current", to: "savings", amount: 40000, description: "Épargne de novembre" },
+    { id: "perso-next", type: "personal_transfer", personalKind: "budget", personalStartMonth: "2025-11", personalOwner: "other-user",
+      category: "personal", date: "2025-10-28", account: "current", amount: 9000, description: "Budget perso de novembre" },
+  );
+  const oct = financialAnalysis(state, resolveAnalysisRange("1", "2025-10", "", "", "2025-12-15"), false);
+  assert.equal(oct.income, 50000);
+  assert.equal(oct.savings, 10000);
+  assert.equal(oct.spent, 16000);
+  const nov = financialAnalysis(state, resolveAnalysisRange("1", "2025-11", "", "", "2025-12-15"), false);
+  assert.equal(nov.income, 300000);
+  assert.equal(nov.savings, 40000);
+  assert.equal(nov.spent, 9000);
+  assert.equal(nov.buckets.reduce((sum, item) => sum + item.total, 0), nov.spent);
+  const flows = monthlyFlows(state, ["2025-10", "2025-11"]);
+  assert.deepEqual(flows.map(f => [f.income, f.spent, f.savings]), [[50000, 16000, 10000], [300000, 9000, 40000]]);
 });

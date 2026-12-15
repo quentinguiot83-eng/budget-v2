@@ -142,3 +142,4 @@
 .app .analysis-v2-legend i.is-expense { background: var(--ws-negative); }
 .app .analysis-v2-legend i.is-savings { background: var(--action, var(--accent-deep)); }
 .app .analysis-v2-chart { height: 220px; }
+.app .analysis-v2-travel { margin: 0; padding: 12px 0; font-size: var(--ws-fs-small); border-top: 1px solid var(--border); }
