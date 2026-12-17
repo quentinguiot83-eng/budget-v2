@@ -1,4 +1,4 @@
-import { personalBudgetEnvelope, creditFinishedOn, month, dateLabel, money, today, monthLabel, shiftMonth, personalTransferBudgetAmount } from "../engine";
+import { personalBudgetEnvelope, creditFinishedOn, creditSchedule, month, dateLabel, money, today, monthLabel, shiftMonth, personalTransferBudgetAmount } from "../engine";
 import { personalBalance, personalCashBalance, personalMonthEndAvailable, personalMonthFlows, personalProjection, personalDues } from "../personal";
 import PersonalPageStyles from "../PersonalPageStyles";
 import { SortableList } from "../SortableList";
@@ -8,6 +8,7 @@ import { UserRound, Pencil, Trash2, ArrowDownLeft, ArrowUpRight, Wallet, Chevron
 import { Suspense, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import PersonalBankSync from "../PersonalBankSync";
+import CreditSchedule from "../CreditSchedule";
 import { useBankStatus } from "../bankConnection";
 import { LazyPersonalProjectionChart } from "../app/shared";
 import type { WimmView } from "../app/buildView";
@@ -273,6 +274,10 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
         const activePrivateRules = privateRulesStatus.filter(x => !x.finishedOn).map(x => x.rule);
         const finishedPrivateRules = privateRulesStatus.filter(x => x.finishedOn)
           .sort((a, b) => b.finishedOn!.localeCompare(a.finishedOn!));
+        const openPrivateRule = (r: (typeof ps.rules)[number]) => explain(r.name, (
+          <CreditSchedule schedule={creditSchedule(r, key => ps.transactions.find(t => t.dueKey === key))}
+            onEdit={() => editPersonalRule(r)}/>
+        ));
         const finishedPrivateYears = [...new Set(finishedPrivateRules.map(x => x.finishedOn!.slice(0, 4)))];
         const projectionPreview = personalProjection(
           ps, s, personalOwnerId, personalProjectionMonths
@@ -853,7 +858,10 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
                     className="rule-row"
                     key={r.id}
                   >
-                    <div className="grow">
+                    <div className="grow" role="button" tabIndex={0} style={{ cursor: "pointer" }}
+                      aria-label={"Voir les échéances de " + r.name}
+                      onClick={() => openPrivateRule(r)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPrivateRule(r); } }}>
                       <strong>
                         {r.name}
                       </strong>
@@ -982,7 +990,7 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
                       {finishedPrivateRules.filter(x => x.finishedOn!.startsWith(year)).map(({ rule: r, finishedOn }) => {
                         const paid = ps.transactions.filter(t => t.dueKey?.startsWith(r.id + ":"));
                         return (
-                          <button type="button" className="ws-row" key={r.id} onClick={() => editPersonalRule(r)}>
+                          <button type="button" className="ws-row" key={r.id} onClick={() => openPrivateRule(r)}>
                             <span className="ws-row-main">
                               <span className="ws-row-title">{r.name}</span>
                               <span className="ws-row-sub">Terminé en {monthLabel(finishedOn!.slice(0, 7))} · {paid.length}/{r.count} échéances</span>

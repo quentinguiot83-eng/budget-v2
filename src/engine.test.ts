@@ -36,6 +36,7 @@ import {
   withTrackingStart,
   consecutiveBudgetOverruns,
   creditFinishedOn,
+  creditSchedule,
 } from "./engine";
 import {
   personalProjection,
@@ -1719,4 +1720,13 @@ test("crédit terminé : archivé à sa dernière échéance payée ou à son ar
   assert.equal(creditFinishedOn({ ...r, count: 12, end: "2026-08-15" }, settled, "2026-06-01"), undefined);
   // Toutes les échéances annulées/payées dans une autre année.
   assert.equal(creditFinishedOn({ id: "d", start: "2025-11-05", interval: 1, count: 2 }, () => true, "2026-06-01"), "2025-12-05");
+});
+test("échéancier d'un crédit : payées, annulées, en retard et à venir", () => {
+  const r = { id: "c", start: "2026-01-10", interval: 1, count: 5, amount: 5000, end: "2026-04-30" };
+  const paid: Record<string, { date: string; amount: number }> = { "c:2026-01-10": { date: "2026-01-12", amount: 5000 } };
+  const items = creditSchedule(r, (k) => paid[k], (k) => k === "c:2026-02-10", "2026-03-15");
+  assert.deepEqual(items.map((d) => [d.date, d.status]), [
+    ["2026-01-10", "paid"], ["2026-02-10", "cancelled"], ["2026-03-10", "late"], ["2026-04-10", "upcoming"],
+  ], "la 5e échéance, après l'arrêt, n'apparaît pas");
+  assert.equal(items[0].paidOn, "2026-01-12");
 });
