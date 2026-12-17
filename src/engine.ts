@@ -1000,7 +1000,19 @@ export function balance(s: State, id: string, until = today()) {
  * balance prévue du mois précédent (mois suivant, où rien n'a encore eu
  * lieu), plus ce que le mois m doit encore recevoir et dépenser.
  */
-export function monthEndAvailable(s: State, m: string = month()): {
+// États figés créés en interne (courbe de base de l'épargne adaptée) : jamais
+// modifiés, leurs calculs par mois peuvent être mémorisés.
+const frozenMemo = new WeakMap<State, { available: Map<string, ReturnType<typeof monthEndAvailableRaw>>; curve: Map<string, DailyProjectionPoint[]> }>();
+
+export function monthEndAvailable(s: State, m: string = month()) {
+  const memo = frozenMemo.get(s);
+  if (!memo) return monthEndAvailableRaw(s, m);
+  let hit = memo.available.get(m);
+  if (!hit) memo.available.set(m, hit = monthEndAvailableRaw(s, m));
+  return hit;
+}
+
+function monthEndAvailableRaw(s: State, m: string): {
   cash: number;
   fixed: number;
   pending: Due[];
@@ -1191,7 +1203,7 @@ export function salaryDayOf(s: State, m: string) {
 
 export const DEFAULT_SAVINGS_CUSHION = 20000;
 
-const adaptiveCache = new WeakMap<State, Map<string, AdaptiveSavings | undefined>>();
+const adaptiveCache = new WeakMap<Tx[], { key: string; state: State; byMonth: Map<string, Map<string, AdaptiveSavings>> }>();
 export type AdaptiveSavings = {
   /** Solde le plus bas prévu sur la période, sans l'épargne du mois. */
   lowest: number;
@@ -1205,52 +1217,91 @@ export type AdaptiveSavings = {
   to: string;
 };
 
+/** Au-delà, la courbe est trop incertaine : calcul habituel. */
+const ADAPTIVE_HORIZON_MONTHS = 24;
+
 /**
  * Épargne adaptée au trajet du compte. La période financée par le mois m va
  * du salaire qui le finance jusqu'à la veille du suivant (du 27 au 26 avec
  * un salaire qui finance le mois suivant). On trace la courbe du compte
- * commun sans l'épargne de m, on repère son point le plus bas à partir
+ * commun sans l'épargne, on repère son point le plus bas à partir
  * d'aujourd'hui, et on épargne ce qui dépasse le matelas de sécurité.
- * Seulement pour la période en cours et la suivante (au-delà, la courbe
- * n'est pas assez précise : la capacité classique reste utilisée).
+ * Les mois sont enchaînés : ce qu'on épargne une période fait baisser le
+ * compte des périodes suivantes.
  */
 export function adaptiveSavings(s: State, m: string): AdaptiveSavings | undefined {
-  let cache = adaptiveCache.get(s);
-  if (!cache) adaptiveCache.set(s, cache = new Map());
-  if (cache.has(m)) return cache.get(m);
-  cache.set(m, undefined); // garde-fou contre toute récursion
-  const result = computeAdaptiveSavings(s, m);
-  cache.set(m, result);
+  if (!s.savingsAdaptive) return undefined;
+  const current = month();
+  if (m < current || m > shiftMonth(current, ADAPTIVE_HORIZON_MONTHS)) return undefined;
+  let sum = 0;
+  for (const t of s.transactions) sum += t.amount;
+  const key = [today(), s.transactions.length, sum, s.rules.length, s.accounts.length, s.categories.length,
+    s.projects.length, (s.savingDoneMonths ?? []).join(","), s.savingsCushion ?? "", s.salaryBudget ?? ""].join("|");
+  let entry = adaptiveCache.get(s.transactions);
+  if (!entry || entry.key !== key || entry.state !== s) {
+    entry = { key, state: s, byMonth: new Map() };
+    adaptiveCache.set(s.transactions, entry);
+  }
+  // Une période ne dépend que des précédentes : une série calculée plus loin sert aussi.
+  let series = [...entry.byMonth.entries()].find(([upto]) => upto >= m)?.[1];
+  if (!series) {
+    // Calculer d'un coup jusqu'à 12 mois évite de tout refaire en naviguant.
+    const upto = [m, shiftMonth(current, 12)].sort()[1];
+    series = adaptiveSeries(s, upto);
+    entry.byMonth.set(upto, series);
+  }
+  return series.get(m);
+}
+
+function adaptiveSeries(s: State, upto: string) {
+  const result = new Map<string, AdaptiveSavings>();
+  const nextFunding = (s.salaryBudget ?? "next") === "next";
+  const done = s.savingDoneMonths ?? [];
+  const months: string[] = [];
+  for (let k = month(); k <= upto; k = shiftMonth(k, 1)) months.push(k);
+  // Courbe de base : aucune épargne sur ces mois (et sans épargne adaptée,
+  // pour ne pas boucler) ; l'épargne choisie est ensuite retirée mois après mois.
+  const base: State = { ...s, savingsAdaptive: false, savingDoneMonths: [...done, ...months] };
+  frozenMemo.set(base, { available: new Map(), curve: new Map() });
+  const curves = new Map<string, DailyProjectionPoint[]>();
+  const curve = (k: string) => {
+    let points = curves.get(k);
+    if (!points) curves.set(k, points = dailyProjection(base, k));
+    return points;
+  };
+  const cushion = Math.max(0, s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION);
+  const now = today();
+  let savedAhead = 0;
+  for (const k of months) {
+    if (done.includes(k)) continue;
+    const from0 = nextFunding ? dateAt(shiftMonth(k, -1), salaryDayOf(s, shiftMonth(k, -1))) : dateAt(k, 1);
+    const to = nextFunding ? previousDate(dateAt(k, salaryDayOf(s, k))) : dateAt(k, 31);
+    const from = from0 < now ? now : from0;
+    if (from > to) continue;
+    const window = (month(from) === month(to) ? [month(from)] : [month(from), month(to)])
+      .flatMap((x) => curve(x)).filter((p) => p.date >= from && p.date <= to);
+    if (!window.length) continue;
+    const low = window.reduce((a, b) => (b.balance < a.balance ? b : a));
+    const lowest = low.balance - savedAhead;
+    // Déjà versée (ou programmée à une date future) : déjà sortie de la courbe.
+    const alreadySaved = s.transactions.filter((t) => isSavingsTransfer(s, t) && savingsBudgetMonth(t) === k)
+      .reduce((n, t) => n + t.amount, 0);
+    const extra = Math.max(0, lowest - cushion);
+    savedAhead += extra;
+    result.set(k, { lowest, lowestDate: low.date, cushion, alreadySaved, capacity: alreadySaved + extra, from, to });
+  }
   return result;
 }
 
-function computeAdaptiveSavings(s: State, m: string): AdaptiveSavings | undefined {
-  if (!s.savingsAdaptive || (s.savingDoneMonths ?? []).includes(m)) return undefined;
-  const nextFunding = (s.salaryBudget ?? "next") === "next";
-  const current = month();
-  if (nextFunding ? m !== current && m !== shiftMonth(current, 1) : m !== current) return undefined;
-  const from0 = nextFunding ? dateAt(shiftMonth(m, -1), salaryDayOf(s, shiftMonth(m, -1))) : dateAt(m, 1);
-  const to = nextFunding ? previousDate(dateAt(m, salaryDayOf(s, m))) : dateAt(m, 31);
-  const now = today();
-  const from = from0 < now ? now : from0;
-  if (from > to) return undefined;
-  const withoutSavings: State = { ...s, savingDoneMonths: [...(s.savingDoneMonths ?? []), m] };
-  const months = month(from) === month(to) ? [month(from)] : [month(from), month(to)];
-  const points = months.flatMap((k) => dailyProjection(withoutSavings, k))
-    .filter((p) => p.date >= from && p.date <= to);
-  if (!points.length) return undefined;
-  const low = points.reduce((a, b) => (b.balance < a.balance ? b : a));
-  const cushion = Math.max(0, s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION);
-  // Déjà versée (ou programmée à une date future) : déjà sortie de la courbe.
-  const alreadySaved = s.transactions.filter((t) => isSavingsTransfer(s, t) && savingsBudgetMonth(t) === m)
-    .reduce((sum, t) => sum + t.amount, 0);
-  return {
-    lowest: low.balance, lowestDate: low.date, cushion, alreadySaved,
-    capacity: alreadySaved + Math.max(0, low.balance - cushion), from, to,
-  };
+export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
+  const memo = frozenMemo.get(s);
+  if (!memo) return dailyProjectionRaw(s, m);
+  let hit = memo.curve.get(m);
+  if (!hit) memo.curve.set(m, hit = dailyProjectionRaw(s, m));
+  return hit;
 }
 
-export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
+function dailyProjectionRaw(s: State, m: string): DailyProjectionPoint[] {
   const totals = monthEndAvailable(s, m);
   const end = totals.end;
   const lastDay = Number(end.slice(8, 10));
@@ -2128,21 +2179,28 @@ export function savingsBasis(s: State, m: string) {
     classicCapacity: income - charges, adaptive, capacity: adaptive?.capacity ?? income - charges };
 }
 
+// Soldes et versements du jour de chaque compte : identiques pour tous les
+// mois, mais monthlyPlan est appelé des centaines de fois par la courbe.
+// Mis en cache tant que les opérations et comptes ne changent pas.
+const planBaseCache = new WeakMap<Tx[], { key: string; accounts: Account[]; bs: Record<string, number>; ds: Record<string, number> }>();
+function planBase(s: State) {
+  let sum = 0;
+  for (const t of s.transactions) sum += t.amount;
+  const key = today() + "|" + s.transactions.length + "|" + sum + "|" + s.accounts.length + "|" +
+    s.accounts.reduce((n, a) => n + a.opening + a.contributed, 0);
+  const hit = planBaseCache.get(s.transactions);
+  if (hit && hit.key === key && hit.accounts === s.accounts) return { bs: { ...hit.bs }, ds: { ...hit.ds } };
+  const bs = Object.fromEntries(s.accounts.map((a) => [a.id, balance(s, a.id)]));
+  const ds = Object.fromEntries(s.accounts.map((a) => [a.id, deposits(s, a.id)]));
+  planBaseCache.set(s.transactions, { key, accounts: s.accounts, bs, ds });
+  return { bs: { ...bs }, ds: { ...ds } };
+}
+
 export function monthlyPlan(s: State, m: string) {
 
   const planCapacity = savingsBasis(s, m).capacity;
 
-  const bs = Object.fromEntries(
-
-    s.accounts.map((a) => [a.id, balance(s, a.id)]),
-
-  );
-
-  const ds = Object.fromEntries(
-
-    s.accounts.map((a) => [a.id, deposits(s, a.id)]),
-
-  );
+  const { bs, ds } = planBase(s);
 
   for (const t of s.transactions.filter(
 
