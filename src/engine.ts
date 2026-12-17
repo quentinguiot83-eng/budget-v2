@@ -1302,7 +1302,18 @@ function adaptiveSeries(s: State, upto: string) {
     // Au-dessus du matelas : le surplus s'ajoute. Sous zéro : on épargne moins
     // pour ne pas être à découvert. Entre les deux : épargne habituelle.
     const adjustment = lowest > cushion ? lowest - cushion : lowest < 0 ? lowest : 0;
-    const capacity = alreadySaved + Math.max(0, Math.max(0, habitual - alreadySaved) + adjustment);
+    let capacity = alreadySaved + Math.max(0, Math.max(0, habitual - alreadySaved) + adjustment);
+    if (adjustment < 0) {
+      // Réduire ce qui part vraiment (répartition, plafonds) du montant manquant :
+      // plus grande épargne dont le versement laisse le compte à 0 € au plus bas.
+      const allowed = Math.max(0, habitualLeft + adjustment);
+      let lo = 0, hi = Math.max(0, habitual);
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (Math.max(0, placed(mid) - alreadySaved) <= allowed) lo = mid; else hi = mid - 1;
+      }
+      capacity = Math.max(alreadySaved, lo);
+    }
     const placedTotal = Math.max(alreadySaved, placed(capacity, Math.max(0, adjustment)));
     savedAhead += placedTotal - alreadySaved;
     result.set(k, { lowest, lowestDate: low.date, cushion, habitual, alreadySaved, adjustment,

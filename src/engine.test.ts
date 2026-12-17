@@ -1812,3 +1812,21 @@ test("épargne adaptée : répartition incomplète, le surplus part quand même 
     assert.ok(low <= Math.max(a.cushion, a.lowest) + 1, "mois +" + k + " : rien ne s'accumule (" + low + ")");
   }
 });
+test("épargne adaptée : avec une répartition incomplète, la réduction évite vraiment le découvert", () => {
+  const s = fixture();
+  s.savingsAdaptive = true;
+  s.accounts.find((a) => a.id === "save")!.allocation = 95;
+  // Une dépense fait passer le compte sous zéro si l'épargne habituelle est versée.
+  s.rules.push({ id: "car", name: "Garage", account: "current", category: "home",
+    amount: 100000, start: dateAt(shiftMonth(month(), 1), 10), interval: 1, count: 1, kind: "fixed" });
+  let reduced = 0;
+  for (const k of [0, 1, 2]) {
+    const a = adaptiveSavings(s, shiftMonth(month(), k));
+    if (!a || a.adjustment >= 0 || a.placed <= 0) continue;
+    reduced++;
+    const low = Math.min(...[month(a.from), month(a.to)].flatMap((x) => dailyProjection(s, x))
+      .filter((p) => p.date >= a.from && p.date <= a.to).map((p) => p.balance));
+    assert.ok(low >= 0, "mois +" + k + " : point bas " + low + " ≥ 0");
+  }
+  assert.ok(reduced > 0, "au moins une période réduite");
+});
