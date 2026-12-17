@@ -435,11 +435,11 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
       {settingsDetail === "epargne" && (
 <section className="card settings-savings-card">
         <div className="section-head"><div className="block-title"><h2>Épargne adaptée</h2>
-          <BlockInfo title="Épargne adaptée"><p>Wimm trace la courbe du compte commun entre deux salaires, sans l’épargne du mois, et repère son point le plus bas. L’épargne conseillée est ce qui dépasse le matelas de sécurité : elle baisse si le compte risque de passer sous le matelas, et augmente s’il reste au-dessus. Elle s’applique à la période en cours et à la suivante ; les mois plus lointains gardent le calcul habituel (revenus − charges − budgets).</p></BlockInfo></div></div>
+          <BlockInfo title="Épargne adaptée"><p>Wimm part de ton épargne habituelle (revenus − charges − budgets) et regarde le point le plus bas prévu du compte courant entre deux salaires. S’il reste au-dessus du matelas, tout ce qui dépasse le matelas s’ajoute à l’épargne. S’il passerait sous 0 €, l’épargne est réduite juste assez pour l’éviter. Entre les deux, l’épargne habituelle ne change pas.</p></BlockInfo></div></div>
         <label className="visibility-item">
           <span className="visibility-copy">
             <strong>Adapter l’épargne au solde prévu</strong>
-            <span>{s.savingsAdaptive ? "Activée : le compte ne descend pas sous " + money(s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION) + "." : "Désactivée : épargne = revenus − charges − budgets."}</span>
+            <span>{s.savingsAdaptive ? "Activée : au-dessus de " + money(s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION) + " au plus bas, le surplus s’ajoute à l’épargne ; jamais de découvert." : "Désactivée : épargne = revenus − charges − budgets."}</span>
           </span>
           <input type="checkbox" checked={!!s.savingsAdaptive} onChange={() =>
             change(d => { d.savingsAdaptive = !d.savingsAdaptive; }, s.savingsAdaptive ? "Épargne adaptée désactivée" : "Épargne adaptée activée").catch(showError)}/>
@@ -457,7 +457,7 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
           </label>
           <button type="submit" className="primary">Enregistrer</button>
         </form>
-        <p className="muted">Solde minimum à garder sur le compte commun au point le plus bas du mois.</p>
+        <p className="muted">Solde à garder sur le compte courant au point le plus bas : au-delà, le surplus est épargné en plus.</p>
       </section>
 )}
       {settingsDetail === "suivi" && (

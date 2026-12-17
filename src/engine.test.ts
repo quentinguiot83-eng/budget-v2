@@ -38,6 +38,7 @@ import {
   creditFinishedOn,
   creditSchedule,
   adaptiveSavings,
+  habitualSavingsCapacity,
 } from "./engine";
 import {
   personalProjection,
@@ -1731,15 +1732,23 @@ test("échéancier d'un crédit : payées, annulées, en retard et à venir", ()
   ], "la 5e échéance, après l'arrêt, n'apparaît pas");
   assert.equal(items[0].paidOn, "2026-01-12");
 });
-test("épargne adaptée : le compte ne descend pas sous le matelas, le surplus est épargné", () => {
+function comfortableFixture() {
   const s = fixture();
+  s.accounts[0].opening += 1000000; // 10 000 € de plus sur le compte courant
+  return s;
+}
+test("épargne adaptée : le compte ne descend pas sous le matelas, le surplus est épargné", () => {
+  const s = comfortableFixture();
   s.savingsAdaptive = true;
-  const m = shiftMonth(month(), 1);
+  // Première période encore ouverte : c'est elle qui récupère le surplus actuel.
+  const m = adaptiveSavings(s, month()) ? month() : shiftMonth(month(), 1);
   const a = adaptiveSavings(s, m)!;
-  assert.ok(a, "la période suivante est calculée");
+  assert.ok(a, "la période est calculée");
   assert.equal(a.cushion, 20000);
   assert.ok(a.lowest > a.cushion, "fixture : le compte reste confortable");
-  assert.equal(a.capacity, a.alreadySaved + a.lowest - a.cushion);
+  assert.equal(a.habitual, habitualSavingsCapacity(s, m));
+  assert.equal(a.adjustment, a.lowest - a.cushion, "le surplus au-dessus du matelas s'ajoute");
+  assert.equal(a.capacity, Math.max(a.habitual, a.alreadySaved) + a.lowest - a.cushion);
   assert.equal(savingsBasis(s, m).capacity, a.capacity);
   // Avec l'épargne déduite, le point bas de la période reste au-dessus du matelas.
   const months = [...new Set([month(a.from), month(a.to)])];
@@ -1766,7 +1775,7 @@ test("épargne adaptée : un mois serré réduit l'épargne à zéro plutôt que
   assert.equal(adaptiveSavings(s, shiftMonth(month(), 30)), undefined);
 });
 test("épargne adaptée : les mois suivants gardent aussi le matelas au point le plus bas", () => {
-  const s = fixture();
+  const s = comfortableFixture();
   s.savingsAdaptive = true;
   for (const k of [1, 2, 4]) {
     const m = shiftMonth(month(), k);
@@ -1774,7 +1783,18 @@ test("épargne adaptée : les mois suivants gardent aussi le matelas au point le
     assert.ok(a, "mois +" + k + " calculé");
     const low = Math.min(...[month(a.from), month(a.to)].flatMap((x) => dailyProjection(s, x))
       .filter((p) => p.date >= a.from && p.date <= a.to).map((p) => p.balance));
-    assert.ok(low >= a.cushion, "mois +" + k + " : point bas " + low + " ≥ matelas");
+    assert.ok(low >= Math.min(a.cushion, Math.max(0, a.lowest)) - 1, "mois +" + k + " : point bas " + low);
     if (a.lowest > a.cushion) assert.ok(low <= a.cushion + 1, "mois +" + k + " : le surplus est épargné (" + low + ")");
   }
+});
+test("épargne adaptée : entre zéro et le matelas, l'épargne habituelle ne change pas", () => {
+  const s = comfortableFixture();
+  s.savingsAdaptive = true;
+  const m = adaptiveSavings(s, month()) ? month() : shiftMonth(month(), 1);
+  const lowest = adaptiveSavings({ ...s }, m)!.lowest;
+  assert.ok(lowest > 0);
+  // Matelas au-dessus du point bas : ni ajout ni retrait.
+  const a = adaptiveSavings({ ...s, savingsCushion: lowest + 5000 }, m)!;
+  assert.equal(a.adjustment, 0);
+  assert.equal(a.capacity, Math.max(a.habitual, a.alreadySaved));
 });

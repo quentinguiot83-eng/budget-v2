@@ -400,20 +400,28 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
             value={displayMoney(basis?.adaptive ? basis.classicCapacity : capacityUsed)} />
         </div>
 
-        {basis?.adaptive && (
-          <>
-            <p className="muted capacity-intro">
-              Épargne adaptée : sans épargner, le compte commun descendrait au plus bas à {displayMoney(basis.adaptive.lowest)} le {dateLabel(basis.adaptive.lowestDate)}.
-              {" "}Wimm garde {displayMoney(basis.adaptive.cushion)} de matelas et épargne le reste.
-            </p>
-            <div className="capacity-summary">
-              <Row title="Point bas prévu" sub={"Du " + dateLabel(basis.adaptive.from) + " au " + dateLabel(basis.adaptive.to)} value={displayMoney(basis.adaptive.lowest)} />
-              <Row title="Matelas de sécurité" sub="Réglages → Épargne adaptée" value={"− " + displayMoney(basis.adaptive.cushion)} />
-              {basis.adaptive.alreadySaved > 0 && <Row title="Épargne déjà versée" value={"+ " + displayMoney(basis.adaptive.alreadySaved)} />}
-              <Row title="Épargne conseillée" value={displayMoney(basis.adaptive.capacity)} />
-            </div>
-          </>
-        )}
+        {basis?.adaptive && (() => {
+          const a = basis.adaptive;
+          return (
+            <>
+              <p className="muted capacity-intro">
+                Épargne adaptée : en versant l’épargne habituelle, le compte courant descendrait au plus bas à {displayMoney(a.lowest)} le {dateLabel(a.lowestDate)}.
+                {" "}{a.adjustment > 0
+                  ? <>Ce qui dépasse le matelas de {displayMoney(a.cushion)} s’ajoute à l’épargne.</>
+                  : a.adjustment < 0
+                    ? <>Pour ne pas passer à découvert, l’épargne est réduite.</>
+                    : <>C’est entre 0 € et le matelas de {displayMoney(a.cushion)} : l’épargne habituelle ne change pas.</>}
+              </p>
+              <div className="capacity-summary">
+                <Row title="Épargne habituelle" value={displayMoney(a.habitual)} />
+                <Row title="Point bas prévu" sub={"Du " + dateLabel(a.from) + " au " + dateLabel(a.to)} value={displayMoney(a.lowest)} />
+                {a.adjustment > 0 && <Row title="Surplus au-dessus du matelas" sub={"Matelas : " + displayMoney(a.cushion)} value={"+ " + displayMoney(a.adjustment)} />}
+                {a.adjustment < 0 && <Row title="Réduction pour éviter le découvert" value={"− " + displayMoney(-a.adjustment)} />}
+                <Row title="Épargne conseillée" value={displayMoney(a.capacity)} />
+              </div>
+            </>
+          );
+        })()}
 
         <details className="capacity-detail-toggle">
           <summary>
