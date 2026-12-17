@@ -1217,6 +1217,8 @@ export type AdaptiveSavings = {
   adjustment: number;
   /** Épargne conseillée : habituelle + ajustement, jamais sous ce qui est déjà versé. */
   capacity: number;
+  /** Part réellement versable (répartition et plafonds des comptes). */
+  placed: number;
   from: string;
   to: string;
 };
@@ -1290,16 +1292,21 @@ function adaptiveSeries(s: State, upto: string) {
     const alreadySaved = s.transactions.filter((t) => isSavingsTransfer(s, t) && savingsBudgetMonth(t) === k)
       .reduce((n, t) => n + t.amount, 0);
     const habitual = Math.max(0, habitualSavingsCapacity(s, k));
-    const habitualLeft = Math.max(0, habitual - alreadySaved);
+    // Ce qui part vraiment : la répartition et les plafonds peuvent en laisser
+    // une partie sur le compte courant, qui doit alors rester dans la courbe.
+    const placed = (capacity: number, surplus = 0) =>
+      Object.values(planSavings(s, k, capacity, surplus).amounts).reduce((n, x) => n + x, 0);
+    const habitualLeft = Math.max(0, placed(habitual) - alreadySaved);
     // Point bas si l'épargne habituelle est versée.
     const lowest = low.balance - savedAhead - habitualLeft;
     // Au-dessus du matelas : le surplus s'ajoute. Sous zéro : on épargne moins
     // pour ne pas être à découvert. Entre les deux : épargne habituelle.
     const adjustment = lowest > cushion ? lowest - cushion : lowest < 0 ? lowest : 0;
-    const extra = Math.max(0, habitualLeft + adjustment);
-    savedAhead += extra;
+    const capacity = alreadySaved + Math.max(0, Math.max(0, habitual - alreadySaved) + adjustment);
+    const placedTotal = Math.max(alreadySaved, placed(capacity, Math.max(0, adjustment)));
+    savedAhead += placedTotal - alreadySaved;
     result.set(k, { lowest, lowestDate: low.date, cushion, habitual, alreadySaved, adjustment,
-      capacity: alreadySaved + extra, from, to });
+      capacity, placed: placedTotal, from, to });
   }
   return result;
 }
@@ -2081,6 +2088,9 @@ export function allocation(
 
   dep: Record<string, number>,
 
+  /** Répartir tout le montant entre les comptes, au prorata de leur part. */
+  normalized = false,
+
 ) {
 
   const amounts: Record<string, number> = {};
@@ -2139,11 +2149,13 @@ export function allocation(
 
   )) {
 
+    const share = normalized ? (total > 0 ? (a.allocation * 100) / total : 0) : a.allocation;
+
     const target = Math.min(
 
       roundingBudget,
 
-      Math.round((Math.max(0, capacity) * a.allocation) / 100),
+      Math.round((Math.max(0, capacity) * share) / 100),
 
     );
 
@@ -2215,35 +2227,36 @@ function planBase(s: State) {
 }
 
 export function monthlyPlan(s: State, m: string) {
+  const basis = savingsBasis(s, m);
+  return planSavings(s, m, basis.capacity, Math.max(0, basis.adaptive?.adjustment ?? 0));
+}
 
-  const planCapacity = savingsBasis(s, m).capacity;
-
+/**
+ * Répartit l'épargne du mois entre les comptes d'épargne. Le surplus de
+ * l'épargne adaptée est réparti sur les comptes qui reçoivent déjà de
+ * l'épargne, au prorata de leur part (même si la répartition ne fait pas
+ * 100 %), dans la limite des plafonds.
+ */
+export function planSavings(s: State, m: string, capacity: number, surplus = 0) {
   const { bs, ds } = planBase(s);
-
-  for (const t of s.transactions.filter(
-
-    (t) =>
-
-      isSavingsTransfer(s, t) &&
-
-      savingsBudgetMonth(t) === m &&
-
-      t.date <= today(),
-
-  )) {
-
+  for (const t of s.transactions.filter((t) =>
+    isSavingsTransfer(s, t) && savingsBudgetMonth(t) === m && t.date <= today())) {
     if (t.to) {
-
       bs[t.to] -= t.amount;
-
       ds[t.to] -= t.amount;
-
     }
-
   }
-
-  return allocation(s, planCapacity, bs, ds);
-
+  const extra = Math.min(Math.max(0, capacity), Math.max(0, surplus));
+  const first = allocation(s, capacity - extra, bs, ds);
+  if (extra <= 0) return first;
+  for (const [id, n] of Object.entries(first.amounts)) {
+    bs[id] = (bs[id] ?? 0) + n;
+    ds[id] = (ds[id] ?? 0) + n;
+  }
+  const second = allocation(s, extra, bs, ds, true);
+  const amounts = { ...first.amounts };
+  for (const [id, n] of Object.entries(second.amounts)) amounts[id] = (amounts[id] ?? 0) + n;
+  return { amounts, unused: first.unused + second.unused };
 }
 
 /**
