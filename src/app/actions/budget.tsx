@@ -418,6 +418,9 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
                 {a.adjustment > 0 && <Row title="Surplus au-dessus du matelas" sub={"Matelas : " + displayMoney(a.cushion)} value={"+ " + displayMoney(a.adjustment)} />}
                 {a.adjustment < 0 && <Row title="Réduction pour éviter le découvert" value={"− " + displayMoney(-a.adjustment)} />}
                 <Row title="Épargne conseillée" value={displayMoney(a.capacity)} />
+                {a.capacity - a.placed > 100 && <Row title="Reste sur le compte courant"
+                  sub="Plafond atteint ou aucun compte d’épargne dans la répartition"
+                  value={displayMoney(a.capacity - a.placed)} />}
               </div>
             </>
           );

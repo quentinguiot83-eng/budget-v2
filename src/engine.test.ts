@@ -1798,3 +1798,17 @@ test("épargne adaptée : entre zéro et le matelas, l'épargne habituelle ne ch
   assert.equal(a.adjustment, 0);
   assert.equal(a.capacity, Math.max(a.habitual, a.alreadySaved));
 });
+test("épargne adaptée : répartition incomplète, le surplus part quand même et ne s'accumule pas", () => {
+  const s = comfortableFixture();
+  s.savingsAdaptive = true;
+  s.accounts.find((a) => a.id === "save")!.allocation = 50;
+  for (const k of [0, 1, 2, 13]) {
+    const m = shiftMonth(month(), k);
+    const a = adaptiveSavings(s, m);
+    if (!a) continue; // période déjà passée (fin de mois)
+    const low = Math.min(...[month(a.from), month(a.to)].flatMap((x) => dailyProjection(s, x))
+      .filter((p) => p.date >= a.from && p.date <= a.to).map((p) => p.balance));
+    assert.ok(low >= Math.min(a.cushion, Math.max(0, a.lowest)) - 1, "mois +" + k + " : point bas " + low);
+    assert.ok(low <= Math.max(a.cushion, a.lowest) + 1, "mois +" + k + " : rien ne s'accumule (" + low + ")");
+  }
+});
