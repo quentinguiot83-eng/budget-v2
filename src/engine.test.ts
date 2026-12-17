@@ -1762,6 +1762,19 @@ test("épargne adaptée : un mois serré réduit l'épargne à zéro plutôt que
   assert.ok(a.lowest < 0);
   assert.equal(a.capacity, a.alreadySaved);
   assert.equal(savingsBasis(s, m).capacity, 0);
-  // Les mois plus lointains gardent le calcul classique.
-  assert.equal(adaptiveSavings(s, shiftMonth(month(), 3)), undefined);
+  // Au-delà de deux ans, calcul habituel.
+  assert.equal(adaptiveSavings(s, shiftMonth(month(), 30)), undefined);
+});
+test("épargne adaptée : les mois suivants gardent aussi le matelas au point le plus bas", () => {
+  const s = fixture();
+  s.savingsAdaptive = true;
+  for (const k of [1, 2, 4]) {
+    const m = shiftMonth(month(), k);
+    const a = adaptiveSavings(s, m)!;
+    assert.ok(a, "mois +" + k + " calculé");
+    const low = Math.min(...[month(a.from), month(a.to)].flatMap((x) => dailyProjection(s, x))
+      .filter((p) => p.date >= a.from && p.date <= a.to).map((p) => p.balance));
+    assert.ok(low >= a.cushion, "mois +" + k + " : point bas " + low + " ≥ matelas");
+    if (a.lowest > a.cushion) assert.ok(low <= a.cushion + 1, "mois +" + k + " : le surplus est épargné (" + low + ")");
+  }
 });
