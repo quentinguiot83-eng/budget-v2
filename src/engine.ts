@@ -1205,13 +1205,17 @@ export const DEFAULT_SAVINGS_CUSHION = 20000;
 
 const adaptiveCache = new WeakMap<Tx[], { key: string; state: State; byMonth: Map<string, Map<string, AdaptiveSavings>> }>();
 export type AdaptiveSavings = {
-  /** Solde le plus bas prévu sur la période, sans l'épargne du mois. */
+  /** Solde le plus bas prévu sur la période, avec l'épargne habituelle versée. */
   lowest: number;
   lowestDate: string;
   cushion: number;
+  /** Épargne habituelle du mois (revenus − charges − budgets). */
+  habitual: number;
   /** Épargne du mois déjà versée ou programmée. */
   alreadySaved: number;
-  /** Épargne conseillée : déjà versée + (point bas − matelas), jamais négative. */
+  /** Ajout (surplus au-dessus du matelas) ou retrait (éviter le découvert). */
+  adjustment: number;
+  /** Épargne conseillée : habituelle + ajustement, jamais sous ce qui est déjà versé. */
   capacity: number;
   from: string;
   to: string;
@@ -1282,13 +1286,20 @@ function adaptiveSeries(s: State, upto: string) {
       .flatMap((x) => curve(x)).filter((p) => p.date >= from && p.date <= to);
     if (!window.length) continue;
     const low = window.reduce((a, b) => (b.balance < a.balance ? b : a));
-    const lowest = low.balance - savedAhead;
     // Déjà versée (ou programmée à une date future) : déjà sortie de la courbe.
     const alreadySaved = s.transactions.filter((t) => isSavingsTransfer(s, t) && savingsBudgetMonth(t) === k)
       .reduce((n, t) => n + t.amount, 0);
-    const extra = Math.max(0, lowest - cushion);
+    const habitual = Math.max(0, habitualSavingsCapacity(s, k));
+    const habitualLeft = Math.max(0, habitual - alreadySaved);
+    // Point bas si l'épargne habituelle est versée.
+    const lowest = low.balance - savedAhead - habitualLeft;
+    // Au-dessus du matelas : le surplus s'ajoute. Sous zéro : on épargne moins
+    // pour ne pas être à découvert. Entre les deux : épargne habituelle.
+    const adjustment = lowest > cushion ? lowest - cushion : lowest < 0 ? lowest : 0;
+    const extra = Math.max(0, habitualLeft + adjustment);
     savedAhead += extra;
-    result.set(k, { lowest, lowestDate: low.date, cushion, alreadySaved, capacity: alreadySaved + extra, from, to });
+    result.set(k, { lowest, lowestDate: low.date, cushion, habitual, alreadySaved, adjustment,
+      capacity: alreadySaved + extra, from, to });
   }
   return result;
 }
@@ -2165,10 +2176,17 @@ export function pendingSalaryEstimate(s: State, m: string) {
  * et le contrôle des virements. Aucun salaire arrivé (mois futur compris) :
  * revenus estimés. Sinon : salaires réels arrivés, plus l'estimation des
  * revenus habituels encore attendus. */
+/** Épargne habituelle : revenus (salaires reçus + attendus, sinon prévus) − charges fixes − budgets. */
+export function habitualSavingsCapacity(s: State, m: string) {
+  const st = stats(s, m);
+  if (st.salaryIncome <= 0) return st.capacity;
+  return st.salaryIncome + pendingSalaryEstimate(s, m) - st.fixed - st.variable;
+}
+
 export function savingsBasis(s: State, m: string) {
   const st = stats(s, m);
   const charges = st.fixed + st.variable;
-  // Période en cours ou suivante : l'épargne suit le point bas prévu du compte.
+  // Épargne adaptée : l'épargne habituelle, ajustée selon le point bas prévu du compte.
   const adaptive = adaptiveSavings(s, m);
   if (st.salaryIncome <= 0)
     return { estimated: true, received: 0, pending: 0, income: st.plannedIncome, charges,
