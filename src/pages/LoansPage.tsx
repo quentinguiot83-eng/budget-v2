@@ -1,5 +1,5 @@
 import { BlockInfo } from "../ui";
-import { Trash2, Pencil, Plus } from "lucide-react";
+import { Trash2, Pencil, Plus, ChevronRight } from "lucide-react";
 import SwipeActions from "../SwipeActions";
 
 import {
@@ -10,6 +10,8 @@ import {
   dateLabel,
   loanRemaining,
   ruleProgress,
+  creditFinishedOn,
+  monthLabel,
 } from "../engine";
 
 type LoansPageProps = {
@@ -37,7 +39,12 @@ export default function LoansPage({
   repay,
 }: LoansPageProps) {
 
-  const credits = state.rules.filter(r => r.kind === "credit" && (!r.end || r.end >= today()));
+  const settled = (key: string) => state.cancelled.includes(key) || state.transactions.some(t => t.dueKey === key);
+  const allCredits = state.rules.filter(r => r.kind === "credit")
+    .map(r => ({ rule: r, finishedOn: creditFinishedOn(r, settled, today()) }));
+  const credits = allCredits.filter(c => !c.finishedOn).map(c => c.rule);
+  const finished = allCredits.filter(c => c.finishedOn).sort((a, b) => b.finishedOn!.localeCompare(a.finishedOn!));
+  const finishedYears = [...new Set(finished.map(c => c.finishedOn!.slice(0, 4)))];
   const totalCredits = credits.reduce((n, r) => n + ruleProgress(state, r).remaining, 0);
   const totalLent = state.loans.reduce((n, l) => n + loanRemaining(state, l.id), 0);
 
@@ -79,6 +86,37 @@ export default function LoansPage({
         })}
         {!credits.length && <p className="ws-muted ws-empty">Aucun crédit en cours.</p>}
       </section>
+
+      {finished.length > 0 && (
+        <details className="ws-card ws-list ws-archived loans-archived-card">
+          <summary className="ws-row">
+            <span className="ws-row-main"><span className="ws-row-title">Crédits terminés ({finished.length})</span></span>
+            <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
+          </summary>
+          {finishedYears.map(year => (
+            <div key={year}>
+              <span className="ws-label">{year}</span>
+              {finished.filter(c => c.finishedOn!.startsWith(year)).map(({ rule: r, finishedOn }) => {
+                const paidTotal = state.transactions.filter(t => t.dueKey?.startsWith(r.id + ":")).reduce((n, t) => n + t.amount, 0);
+                return (
+                  <SwipeActions key={r.id} label={r.name} className="credit-swipe-row" actions={[
+                    { label: "Modifier", icon: <Pencil size={17}/>, onClick: () => editRule(r, "credit") },
+                    { label: "Supprimer", icon: <Trash2 size={17}/>, tone: "danger", onClick: () => deleteCreditPlan(r) },
+                  ]}>
+                    <button type="button" className="ws-row" onClick={() => editRule(r, "credit")}>
+                      <span className="ws-row-main">
+                        <span className="ws-row-title">{r.name}</span>
+                        <span className="ws-row-sub">Terminé en {monthLabel(finishedOn!.slice(0, 7))} · {ruleProgress(state, r).paid}/{r.count} échéances</span>
+                      </span>
+                      <span className="ws-amount">{money(paidTotal)}</span>
+                    </button>
+                  </SwipeActions>
+                );
+              })}
+            </div>
+          ))}
+        </details>
+      )}
 
       <section className="ws-card ws-list loans-lent-card" aria-label="Argent prêté">
         <div className="ws-head" style={{ paddingTop: 8 }}>

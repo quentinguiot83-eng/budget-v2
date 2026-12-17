@@ -1892,6 +1892,28 @@ export function ruleProgress(s: State, r: Rule) {
   return { paid, remainingCount, remaining };
 }
 
+/**
+ * Crédit terminé : toutes ses échéances sont payées ou annulées, ou il a été
+ * arrêté avant aujourd'hui. Renvoie la date de la dernière échéance (pour le
+ * classer par année dans les archives), sinon undefined (crédit en cours).
+ */
+export function creditFinishedOn(
+  r: { id: string; start: string; interval: number; count: number; end?: string },
+  isSettled: (key: string) => boolean,
+  now = today(),
+) {
+  let last: string | undefined;
+  let open = false;
+  for (let i = 0; i < (r.count || 0); i++) {
+    const date = addMonths(r.start, i * r.interval);
+    if (r.end && date > r.end) break;
+    last = date;
+    if (!isSettled(r.id + ":" + date)) open = true;
+  }
+  if (r.end && r.end < now) return last ?? r.end;
+  return last && !open ? last : undefined;
+}
+
 export function allocation(
 
   s: State,

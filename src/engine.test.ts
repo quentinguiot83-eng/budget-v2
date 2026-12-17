@@ -35,6 +35,7 @@ import {
   monthBudgetBalance,
   withTrackingStart,
   consecutiveBudgetOverruns,
+  creditFinishedOn,
 } from "./engine";
 import {
   personalProjection,
@@ -1704,4 +1705,18 @@ test("budget perso en charge fixe : la courbe le déduit au jour du virement", (
     assert.equal(current[current.length - 1].balance,
       monthEndAvailable(s, m).available - nextSavings(s, m) - nextPerso);
   }
+});
+test("crédit terminé : archivé à sa dernière échéance payée ou à son arrêt", () => {
+  const r = { id: "c", start: "2026-01-10", interval: 1, count: 3 };
+  const paid = new Set(["c:2026-01-10", "c:2026-02-10"]);
+  const settled = (k: string) => paid.has(k);
+  assert.equal(creditFinishedOn(r, settled, "2026-06-01"), undefined, "une échéance reste à payer");
+  paid.add("c:2026-03-10");
+  assert.equal(creditFinishedOn(r, settled, "2026-06-01"), "2026-03-10");
+  // Arrêté avant la fin : terminé à la dernière échéance prévue avant l'arrêt.
+  assert.equal(creditFinishedOn({ ...r, count: 12, end: "2026-04-15" }, settled, "2026-06-01"), "2026-04-10");
+  // Arrêt dans le futur : encore en cours.
+  assert.equal(creditFinishedOn({ ...r, count: 12, end: "2026-08-15" }, settled, "2026-06-01"), undefined);
+  // Toutes les échéances annulées/payées dans une autre année.
+  assert.equal(creditFinishedOn({ id: "d", start: "2025-11-05", interval: 1, count: 2 }, () => true, "2026-06-01"), "2025-12-05");
 });
