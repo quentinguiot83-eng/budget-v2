@@ -396,8 +396,24 @@ export function createBudgetActions(ctx: WimmCore & BaseActions & AccountActions
           </> : <Row title="Revenus prévus" value={displayMoney(incomeUsed)} />}
           <Row title="Charges fixes" value={"− " + displayMoney(totals.fixed)} />
           <Row title="Budgets variables" value={"− " + displayMoney(totals.variable)} />
-          <Row title={real && !basis!.pending ? "Capacité d’épargne" : "Capacité d’épargne estimée"} value={displayMoney(capacityUsed)} />
+          <Row title={basis?.adaptive ? "Calcul habituel" : real && !basis!.pending ? "Capacité d’épargne" : "Capacité d’épargne estimée"}
+            value={displayMoney(basis?.adaptive ? basis.classicCapacity : capacityUsed)} />
         </div>
+
+        {basis?.adaptive && (
+          <>
+            <p className="muted capacity-intro">
+              Épargne adaptée : sans épargner, le compte commun descendrait au plus bas à {displayMoney(basis.adaptive.lowest)} le {dateLabel(basis.adaptive.lowestDate)}.
+              {" "}Wimm garde {displayMoney(basis.adaptive.cushion)} de matelas et épargne le reste.
+            </p>
+            <div className="capacity-summary">
+              <Row title="Point bas prévu" sub={"Du " + dateLabel(basis.adaptive.from) + " au " + dateLabel(basis.adaptive.to)} value={displayMoney(basis.adaptive.lowest)} />
+              <Row title="Matelas de sécurité" sub="Réglages → Épargne adaptée" value={"− " + displayMoney(basis.adaptive.cushion)} />
+              {basis.adaptive.alreadySaved > 0 && <Row title="Épargne déjà versée" value={"+ " + displayMoney(basis.adaptive.alreadySaved)} />}
+              <Row title="Épargne conseillée" value={displayMoney(basis.adaptive.capacity)} />
+            </div>
+          </>
+        )}
 
         <details className="capacity-detail-toggle">
           <summary>
