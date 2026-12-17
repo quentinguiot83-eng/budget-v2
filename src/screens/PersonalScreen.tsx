@@ -1,4 +1,4 @@
-import { personalBudgetEnvelope, month, dateLabel, money, today, monthLabel, shiftMonth, personalTransferBudgetAmount } from "../engine";
+import { personalBudgetEnvelope, creditFinishedOn, month, dateLabel, money, today, monthLabel, shiftMonth, personalTransferBudgetAmount } from "../engine";
 import { personalBalance, personalCashBalance, personalMonthEndAvailable, personalMonthFlows, personalProjection, personalDues } from "../personal";
 import PersonalPageStyles from "../PersonalPageStyles";
 import { SortableList } from "../SortableList";
@@ -268,7 +268,12 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
           t.category === account.category &&
           t.personalKind === "advance"
         );
-        const activePrivateRules = ps.rules.filter(r => !r.end || r.end >= today());
+        const personalSettled = (key: string) => ps.transactions.some(t => t.dueKey === key);
+        const privateRulesStatus = ps.rules.map(r => ({ rule: r, finishedOn: creditFinishedOn(r, personalSettled, today()) }));
+        const activePrivateRules = privateRulesStatus.filter(x => !x.finishedOn).map(x => x.rule);
+        const finishedPrivateRules = privateRulesStatus.filter(x => x.finishedOn)
+          .sort((a, b) => b.finishedOn!.localeCompare(a.finishedOn!));
+        const finishedPrivateYears = [...new Set(finishedPrivateRules.map(x => x.finishedOn!.slice(0, 4)))];
         const projectionPreview = personalProjection(
           ps, s, personalOwnerId, personalProjectionMonths
         ).at(-1);
@@ -822,12 +827,7 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
                 </button>
               </div>
 
-              {ps.rules
-                .filter(
-                  (r) =>
-                    !r.end ||
-                    r.end >= today(),
-                )
+              {activePrivateRules
                 .map((r) => {
 
                 const due =
@@ -964,10 +964,36 @@ export default function PersonalScreen({ view }: { view: WimmView }) {
 
               })}
 
-              {!ps.rules.length && (
+              {!activePrivateRules.length && (
                 <p className="muted">
-                  Aucun paiement en plusieurs fois sur ton compte perso.
+                  {ps.rules.length ? "Aucun paiement en cours sur ton compte perso." : "Aucun paiement en plusieurs fois sur ton compte perso."}
                 </p>
+              )}
+
+              {finishedPrivateRules.length > 0 && (
+                <details className="ws-archived personal-archived-rules">
+                  <summary className="ws-row">
+                    <span className="ws-row-main"><span className="ws-row-title">Paiements terminés ({finishedPrivateRules.length})</span></span>
+                    <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
+                  </summary>
+                  {finishedPrivateYears.map(year => (
+                    <div key={year}>
+                      <span className="ws-label">{year}</span>
+                      {finishedPrivateRules.filter(x => x.finishedOn!.startsWith(year)).map(({ rule: r, finishedOn }) => {
+                        const paid = ps.transactions.filter(t => t.dueKey?.startsWith(r.id + ":"));
+                        return (
+                          <button type="button" className="ws-row" key={r.id} onClick={() => editPersonalRule(r)}>
+                            <span className="ws-row-main">
+                              <span className="ws-row-title">{r.name}</span>
+                              <span className="ws-row-sub">Terminé en {monthLabel(finishedOn!.slice(0, 7))} · {paid.length}/{r.count} échéances</span>
+                            </span>
+                            <span className="ws-amount">{money(paid.reduce((n, t) => n + t.amount, 0))}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </details>
               )}
             </section>
                 </div>
