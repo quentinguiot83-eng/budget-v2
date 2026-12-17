@@ -314,6 +314,12 @@ export type State = {
 
   salaryBudget?: "current" | "next";
 
+  /** Épargne adaptée au point bas prévu du compte (Réglages). */
+  savingsAdaptive?: boolean;
+
+  /** Matelas de sécurité (centimes) que l'épargne adaptée laisse au plus bas du compte. 200 € par défaut. */
+  savingsCushion?: number;
+
   /** Premier mois suivi (AAAA-MM) : les mois précédents, saisis partiellement,
    * sont ignorés par l'analyse, les bilans et les alertes. Les soldes, eux,
    * gardent toutes les opérations. */
@@ -1066,11 +1072,14 @@ export function monthEndAvailable(s: State, m: string = month()): {
   // Basé sur l'estimation dès le début du mois (comme monthlyPlan lui-même) :
   // la balance prévue ne doit pas attendre un salaire réel pour intégrer
   // l'épargne, sous peine de chuter d'un coup dès qu'il est saisi.
-  const target = Object.values(monthlyPlan(s, m).amounts).reduce((sum, n) => sum + n, 0);
+  // (Mois marqué « épargne faite » : pas d'objectif à calculer. L'épargne
+  // adaptée s'appuie dessus pour tracer la courbe sans l'épargne du mois.)
+  const savingDone = (s.savingDoneMonths ?? []).includes(m);
+  const target = savingDone ? 0 : Object.values(monthlyPlan(s, m).amounts).reduce((sum, n) => sum + n, 0);
   const plannedSavings = future.filter((t) => t.type === "transfer" &&
     t.savingMonth === m && ids.has(t.account) && !ids.has(t.to || ""),
   ).reduce((sum, t) => sum + t.amount, 0);
-  const savings = (s.savingDoneMonths ?? []).includes(m)
+  const savings = savingDone
     ? 0 : Math.max(0, target - monthly.saved - plannedSavings);
 
   const projects = s.projects.filter((p) => {
@@ -1172,6 +1181,75 @@ export type DailyProjectionPoint = { date: string; balance: number; real: boolea
  * `monthEndAvailable` : un revenu qui finance le mois suivant y apparaît quand
  * même dès qu'il arrive, donc le dernier jour peut différer de `.available`.
  */
+/** Jour du salaire principal dans le mois m (dernier jour si le mois est plus court). */
+export function salaryDayOf(s: State, m: string) {
+  const lastDay = Number(dateAt(m, 31).slice(8, 10));
+  const monthlySources = (s.incomeSources ?? []).filter((src) => src.frequency === "monthly" && src.amount > 0);
+  const main = [...monthlySources].sort((a, b) => b.amount - a.amount)[0];
+  return Math.min(lastDay, Math.max(1, main?.day ?? s.salaryDay ?? 27));
+}
+
+export const DEFAULT_SAVINGS_CUSHION = 20000;
+
+const adaptiveCache = new WeakMap<State, Map<string, AdaptiveSavings | undefined>>();
+export type AdaptiveSavings = {
+  /** Solde le plus bas prévu sur la période, sans l'épargne du mois. */
+  lowest: number;
+  lowestDate: string;
+  cushion: number;
+  /** Épargne du mois déjà versée ou programmée. */
+  alreadySaved: number;
+  /** Épargne conseillée : déjà versée + (point bas − matelas), jamais négative. */
+  capacity: number;
+  from: string;
+  to: string;
+};
+
+/**
+ * Épargne adaptée au trajet du compte. La période financée par le mois m va
+ * du salaire qui le finance jusqu'à la veille du suivant (du 27 au 26 avec
+ * un salaire qui finance le mois suivant). On trace la courbe du compte
+ * commun sans l'épargne de m, on repère son point le plus bas à partir
+ * d'aujourd'hui, et on épargne ce qui dépasse le matelas de sécurité.
+ * Seulement pour la période en cours et la suivante (au-delà, la courbe
+ * n'est pas assez précise : la capacité classique reste utilisée).
+ */
+export function adaptiveSavings(s: State, m: string): AdaptiveSavings | undefined {
+  let cache = adaptiveCache.get(s);
+  if (!cache) adaptiveCache.set(s, cache = new Map());
+  if (cache.has(m)) return cache.get(m);
+  cache.set(m, undefined); // garde-fou contre toute récursion
+  const result = computeAdaptiveSavings(s, m);
+  cache.set(m, result);
+  return result;
+}
+
+function computeAdaptiveSavings(s: State, m: string): AdaptiveSavings | undefined {
+  if (!s.savingsAdaptive || (s.savingDoneMonths ?? []).includes(m)) return undefined;
+  const nextFunding = (s.salaryBudget ?? "next") === "next";
+  const current = month();
+  if (nextFunding ? m !== current && m !== shiftMonth(current, 1) : m !== current) return undefined;
+  const from0 = nextFunding ? dateAt(shiftMonth(m, -1), salaryDayOf(s, shiftMonth(m, -1))) : dateAt(m, 1);
+  const to = nextFunding ? previousDate(dateAt(m, salaryDayOf(s, m))) : dateAt(m, 31);
+  const now = today();
+  const from = from0 < now ? now : from0;
+  if (from > to) return undefined;
+  const withoutSavings: State = { ...s, savingDoneMonths: [...(s.savingDoneMonths ?? []), m] };
+  const months = month(from) === month(to) ? [month(from)] : [month(from), month(to)];
+  const points = months.flatMap((k) => dailyProjection(withoutSavings, k))
+    .filter((p) => p.date >= from && p.date <= to);
+  if (!points.length) return undefined;
+  const low = points.reduce((a, b) => (b.balance < a.balance ? b : a));
+  const cushion = Math.max(0, s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION);
+  // Déjà versée (ou programmée à une date future) : déjà sortie de la courbe.
+  const alreadySaved = s.transactions.filter((t) => isSavingsTransfer(s, t) && savingsBudgetMonth(t) === m)
+    .reduce((sum, t) => sum + t.amount, 0);
+  return {
+    lowest: low.balance, lowestDate: low.date, cushion, alreadySaved,
+    capacity: alreadySaved + Math.max(0, low.balance - cushion), from, to,
+  };
+}
+
 export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   const totals = monthEndAvailable(s, m);
   const end = totals.end;
@@ -1253,11 +1331,7 @@ export function dailyProjection(s: State, m: string): DailyProjectionPoint[] {
   // m+1 est déduite ce jour-là ; celle de m, encore due, part dès aujourd'hui.
   // Pour un mois suivant, l'épargne de m a déjà été déduite dans la courbe de m-1.
   const nextFunding = (s.salaryBudget ?? "next") === "next";
-  const salaryDay = (() => {
-    const monthlySources = (s.incomeSources ?? []).filter((src) => src.frequency === "monthly" && src.amount > 0);
-    const main = monthlySources.sort((a, b) => b.amount - a.amount)[0];
-    return Math.min(lastDay, Math.max(1, main?.day ?? s.salaryDay ?? 27));
-  })();
+  const salaryDay = salaryDayOf(s, m);
   const salaryDate = dateAt(m, salaryDay) < firstProjectedDate ? firstProjectedDate : dateAt(m, salaryDay);
   const savingsAtSalary = nextFunding ? monthEndAvailable(s, shiftMonth(m, 1)).savings : totals.savings;
   const savingsNow = nextFunding && !isFuture ? totals.savings : 0;
@@ -2043,11 +2117,15 @@ export function pendingSalaryEstimate(s: State, m: string) {
 export function savingsBasis(s: State, m: string) {
   const st = stats(s, m);
   const charges = st.fixed + st.variable;
+  // Période en cours ou suivante : l'épargne suit le point bas prévu du compte.
+  const adaptive = adaptiveSavings(s, m);
   if (st.salaryIncome <= 0)
-    return { estimated: true, received: 0, pending: 0, income: st.plannedIncome, charges, capacity: st.capacity };
+    return { estimated: true, received: 0, pending: 0, income: st.plannedIncome, charges,
+      classicCapacity: st.capacity, adaptive, capacity: adaptive?.capacity ?? st.capacity };
   const pending = pendingSalaryEstimate(s, m);
   const income = st.salaryIncome + pending;
-  return { estimated: false, received: st.salaryIncome, pending, income, charges, capacity: income - charges };
+  return { estimated: false, received: st.salaryIncome, pending, income, charges,
+    classicCapacity: income - charges, adaptive, capacity: adaptive?.capacity ?? income - charges };
 }
 
 export function monthlyPlan(s: State, m: string) {

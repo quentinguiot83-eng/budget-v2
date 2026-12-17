@@ -37,6 +37,7 @@ import {
   consecutiveBudgetOverruns,
   creditFinishedOn,
   creditSchedule,
+  adaptiveSavings,
 } from "./engine";
 import {
   personalProjection,
@@ -1729,4 +1730,38 @@ test("échéancier d'un crédit : payées, annulées, en retard et à venir", ()
     ["2026-01-10", "paid"], ["2026-02-10", "cancelled"], ["2026-03-10", "late"], ["2026-04-10", "upcoming"],
   ], "la 5e échéance, après l'arrêt, n'apparaît pas");
   assert.equal(items[0].paidOn, "2026-01-12");
+});
+test("épargne adaptée : le compte ne descend pas sous le matelas, le surplus est épargné", () => {
+  const s = fixture();
+  s.savingsAdaptive = true;
+  const m = shiftMonth(month(), 1);
+  const a = adaptiveSavings(s, m)!;
+  assert.ok(a, "la période suivante est calculée");
+  assert.equal(a.cushion, 20000);
+  assert.ok(a.lowest > a.cushion, "fixture : le compte reste confortable");
+  assert.equal(a.capacity, a.alreadySaved + a.lowest - a.cushion);
+  assert.equal(savingsBasis(s, m).capacity, a.capacity);
+  // Avec l'épargne déduite, le point bas de la période reste au-dessus du matelas.
+  const months = [...new Set([month(a.from), month(a.to)])];
+  const low = Math.min(...months.flatMap((k) => dailyProjection(s, k))
+    .filter((p) => p.date >= a.from && p.date <= a.to).map((p) => p.balance));
+  assert.ok(low >= a.cushion, "point bas " + low + " ≥ matelas");
+  // Sans l'option, rien ne change.
+  s.savingsAdaptive = false;
+  assert.equal(adaptiveSavings({ ...s }, m), undefined);
+});
+test("épargne adaptée : un mois serré réduit l'épargne à zéro plutôt que de passer dans le rouge", () => {
+  const s = fixture();
+  s.savingsAdaptive = true;
+  s.savingsCushion = 0;
+  const m = shiftMonth(month(), 1);
+  // Une grosse échéance pendant la période fait plonger le compte.
+  s.rules.push({ id: "big", name: "Travaux", account: "current", category: "home",
+    amount: 100000000, start: dateAt(m, 5), interval: 1, count: 1, kind: "fixed" });
+  const a = adaptiveSavings(s, m)!;
+  assert.ok(a.lowest < 0);
+  assert.equal(a.capacity, a.alreadySaved);
+  assert.equal(savingsBasis(s, m).capacity, 0);
+  // Les mois plus lointains gardent le calcul classique.
+  assert.equal(adaptiveSavings(s, shiftMonth(month(), 3)), undefined);
 });

@@ -3,7 +3,7 @@ import { APP_VERSION_LABEL } from "./appVersion";
 import {
   Archive, Bell, BookOpen, CalendarDays, ChevronLeft, ChevronRight,
   CircleHelp, Download, History, Info, Landmark, LayoutGrid, LockKeyhole,
-  LogOut, Palette, RotateCcw, ShieldCheck, UserRound, Users,
+  LogOut, Palette, PiggyBank, RotateCcw, ShieldCheck, UserRound, Users,
 } from "lucide-react";
 
 type SettingsItem = {
@@ -41,6 +41,7 @@ const groups: SettingsGroup[] = [
     items: [
       { id: "membres", title: "Membres du foyer", description: "Invitations et gestion du foyer", icon: Users },
       { id: "salaire", title: "Revenus", description: "Revenus habituels, mois financé et rappel", icon: CalendarDays },
+      { id: "epargne", title: "Épargne adaptée", description: "Épargner selon le point bas prévu du compte", icon: PiggyBank },
       { id: "suivi", title: "Début du suivi", description: "Ignorer les premiers mois saisis partiellement", icon: History },
       { id: "banque", title: "Connexion bancaire", description: "Synchroniser tes comptes en lecture seule", icon: Landmark },
       { id: "archives", title: "Catégories archivées", description: "Consulter et supprimer les archives", icon: Archive },

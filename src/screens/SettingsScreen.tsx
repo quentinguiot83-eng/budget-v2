@@ -4,7 +4,7 @@ import { APP_VERSION_LABEL, APP_BUILD_ID, APP_BUILD_DATE_LABEL } from "../appVer
 import { categoryUsage } from "../categoryDeletion";
 import DataProtectionPanel from "../DataProtectionPanel";
 import DataProtectionStyles from "../DataProtectionStyles";
-import { month, monthLabel, emptyState, incomeSourceReceived } from "../engine";
+import { month, monthLabel, emptyState, incomeSourceReceived, money, euro, DEFAULT_SAVINGS_CUSHION } from "../engine";
 import PhoneNotifications from "../PhoneNotifications";
 import BankConnections from "../BankConnections";
 import { bankReturnPending, useBankStatus } from "../bankConnection";
@@ -430,6 +430,34 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
             />
           </label>
         </div>
+      </section>
+)}
+      {settingsDetail === "epargne" && (
+<section className="card settings-savings-card">
+        <div className="section-head"><div className="block-title"><h2>Épargne adaptée</h2>
+          <BlockInfo title="Épargne adaptée"><p>Wimm trace la courbe du compte commun entre deux salaires, sans l’épargne du mois, et repère son point le plus bas. L’épargne conseillée est ce qui dépasse le matelas de sécurité : elle baisse si le compte risque de passer sous le matelas, et augmente s’il reste au-dessus. Elle s’applique à la période en cours et à la suivante ; les mois plus lointains gardent le calcul habituel (revenus − charges − budgets).</p></BlockInfo></div></div>
+        <label className="visibility-item">
+          <span className="visibility-copy">
+            <strong>Adapter l’épargne au solde prévu</strong>
+            <span>{s.savingsAdaptive ? "Activée : le compte ne descend pas sous " + money(s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION) + "." : "Désactivée : épargne = revenus − charges − budgets."}</span>
+          </span>
+          <input type="checkbox" checked={!!s.savingsAdaptive} onChange={() =>
+            change(d => { d.savingsAdaptive = !d.savingsAdaptive; }, s.savingsAdaptive ? "Épargne adaptée désactivée" : "Épargne adaptée activée").catch(showError)}/>
+        </label>
+        <form className="settings-tracking-form" onSubmit={e => {
+          e.preventDefault();
+          let value = 0;
+          try { value = euro(String(new FormData(e.currentTarget).get("cushion") || "0")); } catch (err) { showError(err); return; }
+          if (value < 0) { showError(new Error("Indique un montant positif.")); return; }
+          void change(d => { d.savingsCushion = value; }, "Matelas de sécurité : " + money(value));
+        }}>
+          <label>Matelas de sécurité (€)
+            <input type="text" inputMode="decimal" name="cushion" key={s.savingsCushion ?? "default"}
+              defaultValue={((s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION) / 100).toString().replace(".", ",")} required />
+          </label>
+          <button type="submit" className="primary">Enregistrer</button>
+        </form>
+        <p className="muted">Solde minimum à garder sur le compte commun au point le plus bas du mois.</p>
       </section>
 )}
       {settingsDetail === "suivi" && (
