@@ -24,7 +24,11 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
     removeArchivedCategory, s, salaryBudget, salaryDay, salaryReminder, session,
     setAppearanceMode, setDoc, setInvite, setNotice, setPreviewName, setProEnabled, setSession,
     setSettingsCategory, setSettingsDetail, replayTour, settingsCategory, settingsDetail, showError,
+    allocations,
   } = view;
+  const savingsShare = s.accounts.filter((a) => !a.archived && ["wealth", "travel"].includes(a.group))
+    .reduce((n, a) => n + a.allocation, 0);
+  const savingsShareFull = Math.abs(savingsShare - 100) < 0.0001;
   const hasIncomeSources = (s.incomeSources?.length ?? 0) > 0;
   const bank = useBankStatus();
   return (
@@ -441,9 +445,20 @@ export default function SettingsScreen({ view }: { view: WimmView }) {
             <strong>Adapter l’épargne au solde prévu</strong>
             <span>{s.savingsAdaptive ? "Activée : au-dessus de " + money(s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION) + " au plus bas, le surplus s’ajoute à l’épargne ; jamais de découvert." : "Désactivée : épargne = revenus − charges − budgets."}</span>
           </span>
-          <input type="checkbox" checked={!!s.savingsAdaptive} onChange={() =>
-            change(d => { d.savingsAdaptive = !d.savingsAdaptive; }, s.savingsAdaptive ? "Épargne adaptée désactivée" : "Épargne adaptée activée").catch(showError)}/>
+          <input type="checkbox" checked={!!s.savingsAdaptive} onChange={() => {
+            if (!s.savingsAdaptive && !savingsShareFull) {
+              showError(new Error("Ta répartition de l’épargne fait " + savingsShare + " %. Mets-la à 100 % avant d’activer l’épargne adaptée : ta marge de sécurité, c’est le matelas."));
+              return;
+            }
+            change(d => { d.savingsAdaptive = !d.savingsAdaptive; }, s.savingsAdaptive ? "Épargne adaptée désactivée" : "Épargne adaptée activée").catch(showError);
+          }}/>
         </label>
+        {!savingsShareFull && (
+          <p className="muted">
+            {s.savingsAdaptive ? "⚠️ " : ""}Ta répartition de l’épargne fait {savingsShare} %. L’épargne adaptée demande 100 % : la marge de sécurité, c’est le matelas ci-dessous.
+            {" "}<button type="button" className="text" onClick={allocations}>Répartir mon épargne</button>
+          </p>
+        )}
         <form className="settings-tracking-form" onSubmit={e => {
           e.preventDefault();
           let value = 0;

@@ -524,6 +524,11 @@ export function createAccountActions(ctx: WimmCore & BaseActions) {
           })),
       ],
       async (v) => {
+        const total = s.accounts.filter((a) => a.id in v && ["wealth", "travel"].includes(a.group))
+          .reduce((n, a) => n + Number(v[a.id] || 0), 0);
+        if (total > 100.0001) throw Error("La répartition dépasse 100 % (" + total + " %).");
+        if (s.savingsAdaptive && Math.abs(total - 100) > 0.0001)
+          throw Error("Avec l’épargne adaptée, la répartition doit faire 100 % (actuellement " + total + " %). Ta marge de sécurité, c’est le matelas (Réglages → Épargne adaptée).");
         await change((d) => {
           for (const a of d.accounts)
             if (a.id in v) a.allocation = Number(v[a.id]);
