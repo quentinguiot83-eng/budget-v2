@@ -1914,6 +1914,27 @@ export function creditFinishedOn(
   return last && !open ? last : undefined;
 }
 
+/** Échéancier d'un crédit : chaque échéance avec son état (payée, annulée, en retard, à venir). */
+export function creditSchedule(
+  r: { id: string; start: string; interval: number; count: number; amount: number; end?: string },
+  paidTx: (key: string) => { date: string; amount: number } | undefined,
+  isCancelled: (key: string) => boolean = () => false,
+  now = today(),
+) {
+  const items: { key: string; date: string; amount: number;
+    status: "paid" | "cancelled" | "late" | "upcoming"; paidOn?: string }[] = [];
+  for (let i = 0; i < (r.count || 0); i++) {
+    const date = addMonths(r.start, i * r.interval);
+    if (r.end && date > r.end) break;
+    const key = r.id + ":" + date;
+    const tx = paidTx(key);
+    if (tx) items.push({ key, date, amount: tx.amount, status: "paid", paidOn: tx.date });
+    else if (isCancelled(key)) items.push({ key, date, amount: r.amount, status: "cancelled" });
+    else items.push({ key, date, amount: r.amount, status: date < now ? "late" : "upcoming" });
+  }
+  return items;
+}
+
 export function allocation(
 
   s: State,

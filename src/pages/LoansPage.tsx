@@ -1,6 +1,8 @@
 import { BlockInfo } from "../ui";
 import { Trash2, Pencil, Plus, ChevronRight } from "lucide-react";
 import SwipeActions from "../SwipeActions";
+import CreditSchedule from "../CreditSchedule";
+import type { ReactNode } from "react";
 
 import {
   type State,
@@ -11,6 +13,7 @@ import {
   loanRemaining,
   ruleProgress,
   creditFinishedOn,
+  creditSchedule,
   monthLabel,
 } from "../engine";
 
@@ -29,6 +32,8 @@ type LoansPageProps = {
   repay: (
     id: string,
   ) => void;
+
+  explain: (title: string, body: ReactNode) => void;
 };
 
 export default function LoansPage({
@@ -37,6 +42,7 @@ export default function LoansPage({
   deleteCreditPlan,
   newLoan,
   repay,
+  explain,
 }: LoansPageProps) {
 
   const settled = (key: string) => state.cancelled.includes(key) || state.transactions.some(t => t.dueKey === key);
@@ -44,6 +50,11 @@ export default function LoansPage({
     .map(r => ({ rule: r, finishedOn: creditFinishedOn(r, settled, today()) }));
   const credits = allCredits.filter(c => !c.finishedOn).map(c => c.rule);
   const finished = allCredits.filter(c => c.finishedOn).sort((a, b) => b.finishedOn!.localeCompare(a.finishedOn!));
+  const openDetail = (r: Rule) => explain(r.name, (
+    <CreditSchedule
+      schedule={creditSchedule(r, key => state.transactions.find(t => t.dueKey === key), key => state.cancelled.includes(key))}
+      onEdit={() => editRule(r, "credit")}/>
+  ));
   const finishedYears = [...new Set(finished.map(c => c.finishedOn!.slice(0, 4)))];
   const totalCredits = credits.reduce((n, r) => n + ruleProgress(state, r).remaining, 0);
   const totalLent = state.loans.reduce((n, l) => n + loanRemaining(state, l.id), 0);
@@ -63,7 +74,7 @@ export default function LoansPage({
         <div className="ws-head" style={{ paddingTop: 8 }}>
           <span className="ws-head-title">
             <h2 className="ws-card-title">Crédits</h2>
-            <BlockInfo title="Paiements des crédits"><p>Ces achats ne débitent le compte qu’à validation des échéances. Les alertes apparaissent dans le calendrier. Glisse une ligne pour la modifier ou la supprimer.</p></BlockInfo>
+            <BlockInfo title="Paiements des crédits"><p>Ces achats ne débitent le compte qu’à validation des échéances. Les alertes apparaissent dans le calendrier. Touche une ligne pour voir ses échéances payées et restantes ; glisse-la pour la modifier ou la supprimer.</p></BlockInfo>
           </span>
           <button type="button" className="ws-link" onClick={() => editRule(undefined, "credit")}><Plus size={16} aria-hidden="true"/>Paiement en plusieurs fois</button>
         </div>
@@ -74,7 +85,7 @@ export default function LoansPage({
               { label: "Modifier", icon: <Pencil size={17}/>, onClick: () => editRule(r, "credit") },
               { label: "Supprimer", icon: <Trash2 size={17}/>, tone: "danger", onClick: () => deleteCreditPlan(r) },
             ]}>
-              <button type="button" className="ws-row" onClick={() => editRule(r, "credit")}>
+              <button type="button" className="ws-row" onClick={() => openDetail(r)}>
                 <span className="ws-row-main">
                   <span className="ws-row-title">{r.name}</span>
                   <span className="ws-row-sub">{money(r.amount)} / mois · {paid}/{r.count} échéances</span>
@@ -103,7 +114,7 @@ export default function LoansPage({
                     { label: "Modifier", icon: <Pencil size={17}/>, onClick: () => editRule(r, "credit") },
                     { label: "Supprimer", icon: <Trash2 size={17}/>, tone: "danger", onClick: () => deleteCreditPlan(r) },
                   ]}>
-                    <button type="button" className="ws-row" onClick={() => editRule(r, "credit")}>
+                    <button type="button" className="ws-row" onClick={() => openDetail(r)}>
                       <span className="ws-row-main">
                         <span className="ws-row-title">{r.name}</span>
                         <span className="ws-row-sub">Terminé en {monthLabel(finishedOn!.slice(0, 7))} · {ruleProgress(state, r).paid}/{r.count} échéances</span>

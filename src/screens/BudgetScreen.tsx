@@ -26,7 +26,7 @@ export default function BudgetScreen({ view, tab = "budget" }: { view: WimmView;
       </div>
       {tab === "fixed" && <FixedExpensesScreen view={view}/>}
       {tab === "loans" && <LoansPage state={view.s} editRule={view.editRule}
-        deleteCreditPlan={view.deleteCreditPlan} newLoan={view.newLoan} repay={view.repay}/>}
+        deleteCreditPlan={view.deleteCreditPlan} newLoan={view.newLoan} repay={view.repay} explain={view.explain}/>}
       {tab === "calendar" && <CalendarScreen view={view}/>}
       {tab === "budget" && <VariableBudget view={view}/>}
     </div>
