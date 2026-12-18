@@ -4,6 +4,7 @@ import { money, today, type State } from "./engine";
 import type { PersonalState } from "./personal";
 import type { BankRow, ReconciledRow } from "./bankImport";
 import { findBankDuplicateCandidates } from "./bankImport";
+import { bankLabelMemory, bankRowLabel } from "./bankLabels";
 import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
 import { bankCall, refreshBankBalances, type BankConnectionInfo, type BankSyncResult } from "./bankConnection";
 import { PERSONAL_BANK_ACCOUNT, personalBankExisting, reconcilePersonalBankRows, type PersonalBankDraft, type PersonalBankLink } from "./personalBankSync";
@@ -35,6 +36,8 @@ export default function PersonalBankSync({ ps, s, ownerId, connection, autoStart
   const start = ps.account?.date || today();
   const reviewed = useMemo(() => reconcilePersonalBankRows(rows, ps, s, ownerId), [rows, ps, s, ownerId]);
   const existing = useMemo(() => personalBankExisting(ps, s, ownerId), [ps, s, ownerId]);
+  const labelMemory = useMemo(() => bankLabelMemory(existing), [existing]);
+  const rowLabel = (r: Pick<BankRow, "description" | "type">) => bankRowLabel(r.description, r.type, labelMemory);
   const budgetList = ps.budgets ?? [];
   const ignoredList = (ps.bankIgnored ?? []).filter(i => i.account === PERSONAL_BANK_ACCOUNT);
 
@@ -102,7 +105,7 @@ export default function PersonalBankSync({ ps, s, ownerId, connection, autoStart
       <summary>{ignoredList.length} ligne(s) ignorée(s)</summary>
       <div className="wimm-bank-list">{[...ignoredList].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200).map(i =>
         <div className="wimm-bank-row is-matched" key={i.key}>
-          <div className="wimm-bank-row-main"><span><strong>{i.description}</strong><small>{i.date} · Ignorée</small></span>
+          <div className="wimm-bank-row-main"><span><strong title={i.description}>{rowLabel(i)}</strong><small>{i.date} · Ignorée</small></span>
             <strong className={i.type === "income" ? "positive" : "negative-money"}>{i.type === "expense" ? "−" : "+"}{money(i.amount)}</strong></div>
           <div className="wimm-bank-review-tools"><button type="button" className="text" disabled={busy}
             onClick={() => void run(() => onRestore([i.key]), "Ligne rétablie : elle est de nouveau proposée.")}>Ne plus ignorer</button></div>
@@ -127,7 +130,7 @@ export default function PersonalBankSync({ ps, s, ownerId, connection, autoStart
             <label className="wimm-bank-row-main">
               <input type="checkbox" disabled={!allowed || busy} checked={selected.includes(row.index)}
                 onChange={() => { setSelected(o => o.includes(row.index) ? o.filter(i => i !== row.index) : [...o, row.index]); setConfirm(false); }}/>
-              <span><strong>{row.description}</strong><small>{row.date} · {label}</small></span>
+              <span><strong title={row.description}>{rowLabel(row)}</strong><small>{row.date} · {label}</small></span>
               <strong className={row.type === "income" ? "positive" : "negative-money"}>{row.type === "expense" ? "−" : "+"}{money(row.amount)}</strong>
             </label>
             {row.status === "possible" && !c && candidates.length > 0 && <div className="wimm-bank-duplicate-review">

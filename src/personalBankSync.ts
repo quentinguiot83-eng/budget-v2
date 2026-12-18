@@ -1,4 +1,5 @@
 import { findBankDuplicateCandidates, ignoredBankKeys, reconcileBankRows, type BankRow, type ReconciledRow } from "./bankImport";
+import { bankLabelMemory, bankRowLabel } from "./bankLabels";
 import { today, type State, type Tx } from "./engine";
 import type { PersonalState, PersonalTransaction } from "./personal";
 
@@ -56,6 +57,8 @@ export function applyPersonalBankReview(d: PersonalState, s: State, ownerId: str
     d.bankLinked = [...(d.bankLinked ?? []), { key: link.key, transactionId: link.transactionId }];
   }
   const budgets = new Set((d.budgets ?? []).map(b => b.id));
+  // Libellé lisible : nom déjà donné à ce commerçant, sinon libellé nettoyé. La clé reste le libellé brut.
+  const labels = bankLabelMemory(existing);
   for (const draft of drafts) {
     const row = eligible.get(draft.key);
     if (!row || used.has(draft.key)) throw Error("Une opération existe déjà dans Wimm. Relance la synchronisation.");
@@ -63,9 +66,9 @@ export function applyPersonalBankReview(d: PersonalState, s: State, ownerId: str
     if (draft.budgetId && !budgets.has(draft.budgetId)) throw Error("Catégorie perso introuvable.");
     used.add(draft.key);
     const tx: PersonalTransaction = row.type === "expense"
-      ? { id: newId(), type: "expense", amount: row.amount, date: row.date, description: row.description,
+      ? { id: newId(), type: "expense", amount: row.amount, date: row.date, description: bankRowLabel(row.description, row.type, labels),
           paymentMethod: "bank", bankImportKey: row.key, ...(draft.budgetId ? { budgetId: draft.budgetId } : {}) }
-      : { id: newId(), type: "adjust", amount: row.amount, date: row.date, description: row.description,
+      : { id: newId(), type: "adjust", amount: row.amount, date: row.date, description: bankRowLabel(row.description, row.type, labels),
           paymentMethod: "bank", bankImportKey: row.key };
     d.transactions.push(tx);
   }
