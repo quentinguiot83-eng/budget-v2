@@ -1,5 +1,6 @@
 import { normalizeBankLabel, type BankDuplicateCandidate, type ReconciledRow } from "./bankImport";
 import type { Tx } from "./engine";
+import { bankLabelKey, importKeyLabel } from "./bankLabels";
 
 /** Index merchant/category history once instead of rescanning and sorting every transaction
  * for each CSV row. Only identical normalized labels within the same account
@@ -15,16 +16,21 @@ export function suggestStatementCategories(
   for(const tx of transactions) {
     if(tx.account!==account || tx.type!=="expense" || !tx.category ||
        !allowedCategoryIds.has(tx.category) || !tx.description?.trim())continue;
-    const label=normalizeBankLabel(tx.description);
-    if(!label)continue;
-    const counts=frequency.get(label)??new Map<string,number>();
-    counts.set(tx.category,(counts.get(tx.category)??0)+1);
-    frequency.set(label,counts);
+    // Une opération importée est aussi reconnue par son commerçant d'origine,
+    // même si sa description a été renommée (« Au Bon Pain »).
+    const merchant=bankLabelKey(importKeyLabel(tx.bankImportKey));
+    const labels=new Set([normalizeBankLabel(tx.description),merchant?"commercant:"+merchant:""].filter(Boolean));
+    for(const label of labels){
+      const counts=frequency.get(label)??new Map<string,number>();
+      counts.set(tx.category,(counts.get(tx.category)??0)+1);
+      frequency.set(label,counts);
+    }
   }
   const out:Record<number,string>={};
   for(const row of rows) {
     if(row.type!=="expense")continue;
-    const counts=frequency.get(normalizeBankLabel(row.description));
+    const merchant=bankLabelKey(row.description);
+    const counts=frequency.get(normalizeBankLabel(row.description))??(merchant?frequency.get("commercant:"+merchant):undefined);
     if(!counts)continue;
     const ranked=[...counts].sort((a,b)=>b[1]-a[1]);
     if(ranked.length && (ranked.length===1 || ranked[0][1]>ranked[1][1]))

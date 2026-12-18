@@ -49,7 +49,7 @@ test("Synchro perso : import, correspondances et lignes ignorées ne reviennent 
     [{ key: first[0].key, transactionId: "vir" }, { key: first[1].key, transactionId: "cine" }], id, "2026-12-14");
   assert.doesNotThrow(() => validatePersonal(ps));
   const added = ps.transactions.find(t => t.id === "new1")!;
-  assert.deepEqual({ ...added }, { id: "new1", type: "expense", amount: 2450, date: "2026-12-08", description: "BAR LE ZINC",
+  assert.deepEqual({ ...added }, { id: "new1", type: "expense", amount: 2450, date: "2026-12-08", description: "Bar Le Zinc",
     paymentMethod: "bank", bankImportKey: first[2].key, budgetId: "sorties" });
   assert.equal(personalBalance(ps, s, "u", "2026-12-31"), before - 2450, "seule la nouvelle dépense change le solde");
   assert.equal(s.transactions.length, 1, "le foyer n'est pas modifié");

@@ -4,6 +4,7 @@ import { today, money, type State, type Tx } from "./engine";
 import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, ignoredBankKeys, parseBankCsv, reconcileBankRows,
   MAX_BANK_CSV_BYTES, BANK_INCOME_TYPES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankLink, type BankRow, type ReconciledRow } from "./bankImport";
 import { isLikelyBankTransfer, suggestedBulkMatches, suggestStatementCategories } from "./bankReview";
+import { bankLabelMemory, bankRowLabel } from "./bankLabels";
 import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
 import { bankCall, refreshBankBalances, takeBankAutosync, useBankStatus, type BankSyncResult } from "./bankConnection";
 import "./bankReconciliation.css";
@@ -50,6 +51,9 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
   const accountStart=accounts.find(a=>a.id===account)?.date||today();
   const ignoredList=(state.bankIgnored||[]).filter(i=>i.account===account);
   const ignoredKeys=useMemo(()=>ignoredBankKeys(state,account),[state,account]);
+  // Noms déjà donnés aux commerçants lors des synchronisations précédentes.
+  const labelMemory=useMemo(()=>bankLabelMemory(state.transactions),[state.transactions]);
+  const rowLabel=(r:Pick<BankRow,"description"|"type">)=>bankRowLabel(r.description,r.type,labelMemory);
   const matched=useMemo(()=>reconcileBankRows(rows,state.transactions,account,ignoredKeys),[rows,state.transactions,account,ignoredKeys]);
   const countIgnored=matched.filter(r=>r.status==="ignored").length;
   const matchedCount=matched.filter(r=>r.status==="matched").length;
@@ -180,7 +184,7 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
     void saveLinks(bestMatches.map(m=>({transactionId:m.transactionId,key:keys.get(m.rowIndex)!})),
       bestMatches.length+" correspondance(s) confirmée(s) sans créer de nouvelle opération.");
   }
-  function effectiveDescription(row:ReconciledRow){return descriptionsByRow[row.index]??row.description;}
+  function effectiveDescription(row:ReconciledRow){return descriptionsByRow[row.index]??rowLabel(row);}
   /** Ajoute une seule ligne du relevé, avec la description et la catégorie choisies. */
   async function addRow(r:ReconciledRow){
     if(busy)return;
@@ -249,7 +253,7 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
         <p className="muted">Elles ne sont plus proposées. Rétablis une ligne ignorée par erreur pour la retrouver à la prochaine comparaison.</p>
         <div className="wimm-bank-list">{[...ignoredList].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,200).map(i=>
           <div className="wimm-bank-row is-matched" key={i.key}>
-            <div className="wimm-bank-row-main"><span><strong>{i.description}</strong><small>{i.date} · Ignorée</small></span>
+            <div className="wimm-bank-row-main"><span><strong title={i.description}>{rowLabel(i)}</strong><small>{i.date} · Ignorée</small></span>
               <strong className={i.type==="income"?"positive":"negative-money"}>{i.type==="expense"?"−":"+"}{money(i.amount)}</strong></div>
             <div className="wimm-bank-review-tools"><button type="button" className="text" disabled={busy} onClick={()=>void restore([i.key])}>Ne plus ignorer</button></div>
           </div>)}</div>
@@ -306,7 +310,7 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
           const canIgnore=!!onIgnore&&(row.status==="new"||(row.status==="possible"&&decision?.action!=="skip"));
           return <div className={"wimm-bank-row "+(row.status==="matched"||row.status==="ignored"?"is-matched":"")} key={row.index}>
             <div className="wimm-bank-row-main">
-              <span><strong>{row.description}</strong>
+              <span><strong title={row.description}>{rowLabel(row)}</strong>
                 <small>{row.date} · {duplicateSummary}{row.date<accountStart?" · Avant solde initial":""}</small>
                 {needsTransferCheck&&<small className="wimm-bank-transfer-warning">Virement possible : vérifie qu’il ne s’agit pas d’un transfert entre tes comptes.</small>}
               </span>
