@@ -1,0 +1,43 @@
+/* Wimm sur ordinateur : même design que le mobile, mis en page pour un grand écran.
+   - le contenu est limité en largeur et centré à côté du menu ;
+   - Accueil, Budget et Patrimoine passent en deux colonnes sur un écran large.
+   Sur mobile, les conteneurs .ws-desktop-main / .ws-desktop-side sont transparents
+   (display: contents) : l'ordre et l'espacement des cartes ne changent pas. */
+.app .ws-desktop-main,
+.app .ws-desktop-side { display: contents; }
+
+/* Bloc placé en fin de page sur mobile, mais rangé dans la colonne de gauche sur ordinateur. */
+@media (max-width: 1179px) {
+  .app .ws-desktop-last { order: 1; }
+}
+
+@media (min-width: 851px) {
+  /* Largeur de lecture : au-delà, les marges grandissent au lieu des cartes. */
+  .app .main {
+    max-width: none;
+    padding-inline: max(40px, calc((100vw - 244px - 1200px) / 2));
+  }
+  /* Le nom du foyer est déjà affiché dans le menu latéral. */
+  .app .main > header.topbar .eyebrow { visibility: hidden; }
+}
+
+@media (min-width: 1180px) {
+  .app .ws-desktop-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px 22px;
+    align-items: start;
+  }
+  /* Ce qui n'appartient à aucune colonne (onglets, premiers pas…) prend toute la largeur. */
+  .app .ws-desktop-split > :not(.ws-desktop-main):not(.ws-desktop-side) { grid-column: 1 / -1; }
+  .app .ws-desktop-split > .ws-desktop-main,
+  .app .ws-desktop-split > .ws-desktop-side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  /* Une colonne seule occupe toute la largeur. */
+  .app .ws-desktop-split > .ws-desktop-side:only-child,
+  .app .ws-desktop-split > .ws-desktop-main:only-child { grid-column: 1 / -1; }
+}

@@ -93,9 +93,13 @@ export default function HomeScreen({ view }: { view: WimmView }) {
     <p className="calc-note">Les dépenses suivent leur date bancaire. Les virements internes ne sont pas des dépenses. L’épargne transférée est affichée à part.</p>
   </>);
 
+  // Sur ordinateur : solde et bilan du mois à gauche, épargne, à faire et opérations à droite.
+  const homeSide = homeMonthSections.showInteractiveDashboard || (homeMonthSections.showMonthlyReview && !!historicalCategories.length);
   return (
-    <div className="ws-stack wimm-home">
+    <div className={"ws-stack wimm-home" + (homeSide ? " ws-desktop-split" : "")}>
       {homeMonthSections.showInteractiveDashboard && selectedMonth === month() && <FirstSteps view={view}/>}
+
+      <div className="ws-desktop-main">
 
       {homeMonthSections.showAccountBalances && (
         <section className="ws-card ws-hero" data-tour="home-overview" aria-label="Solde et disponible">
@@ -188,7 +192,9 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           </Suspense>}
         </details>
       )}
+      </div>
 
+      {homeSide && <div className="ws-desktop-side">
       {homeMonthSections.showMonthlyReview && (() => {
         return (<>
           {!!historicalCategories.length && (
@@ -334,6 +340,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
           )) : <p className="ws-muted" style={{ padding: "8px 0 12px" }}>Aucune opération enregistrée pour ce mois.</p>}
         </section>
       </>)}
+      </div>}
     </div>
   );
 }
