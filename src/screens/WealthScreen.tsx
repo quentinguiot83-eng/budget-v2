@@ -86,7 +86,9 @@ export default function WealthScreen({ view }: { view: WimmView }) {
   };
 
   return (
-    <div className="ws-stack wimm-wealth">
+    // Sur ordinateur : patrimoine et épargne à gauche, comptes à droite (même ordre sur mobile).
+    <div className="ws-stack wimm-wealth ws-desktop-split">
+      <div className="ws-desktop-main">
       <section className="ws-card ws-hero" data-tour="wealth-overview" aria-label="Patrimoine du foyer hors voyages">
         <span className="ws-head-title">
           <span className="ws-muted">Patrimoine</span>
@@ -107,6 +109,17 @@ export default function WealthScreen({ view }: { view: WimmView }) {
 
       {savingsPanel("wealth")}
 
+      <section className="ws-card ws-list ws-desktop-last">
+        <button type="button" className="ws-row" data-tour="wealth-projection" onClick={() => navigate("projection")}>
+          <span className="ws-icon-tile" aria-hidden="true"><Target size={20}/></span>
+          <span className="ws-row-main"><span className="ws-row-title">Voir les projections</span>
+            <span className="ws-row-sub">L’évolution de ton patrimoine et tes projets</span></span>
+          <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
+        </button>
+      </section>
+      </div>
+
+      <div className="ws-desktop-side">
       <section className="ws-card ws-list ws-accounts" data-tour="wealth-accounts" aria-label="Comptes du foyer">
         <div className="ws-head" style={{ paddingTop: 8 }}>
           <h2 className="ws-card-title">Mes comptes</h2>
@@ -154,15 +167,7 @@ export default function WealthScreen({ view }: { view: WimmView }) {
           ))}
         </details>
       )}
-
-      <section className="ws-card ws-list">
-        <button type="button" className="ws-row" data-tour="wealth-projection" onClick={() => navigate("projection")}>
-          <span className="ws-icon-tile" aria-hidden="true"><Target size={20}/></span>
-          <span className="ws-row-main"><span className="ws-row-title">Voir les projections</span>
-            <span className="ws-row-sub">L’évolution de ton patrimoine et tes projets</span></span>
-          <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
-        </button>
-      </section>
+      </div>
     </div>
   );
 }

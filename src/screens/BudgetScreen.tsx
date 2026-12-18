@@ -17,7 +17,7 @@ const percent = (value: number, max: number) => max > 0 ? Math.min(100, Math.rou
 export default function BudgetScreen({ view, tab = "budget" }: { view: WimmView; tab?: BudgetTab }) {
   const { navigate } = view;
   return (
-    <div className="ws-stack wimm-budget">
+    <div className={"ws-stack wimm-budget" + (tab === "budget" ? " ws-desktop-split" : "")}>
       <div className="ws-segmented" role="tablist" aria-label="Partie du budget">
         {TABS.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id}
@@ -39,8 +39,10 @@ function VariableBudget({ view }: { view: WimmView }) {
   } = view;
   const remaining = totals.variable - variableSpent;
   const perDay = dailyAllowance(remaining, selectedMonth);
+  // Sur ordinateur : résumé et outils à gauche, catégories à droite (même ordre sur mobile).
   return (
     <>
+      <div className="ws-desktop-main">
       <section className="ws-card ws-hero" data-tour="budget-summary"
         aria-label={"Budgets variables de " + monthLabel(selectedMonth)}>
         <span className="ws-muted">{remaining >= 0 ? "Il te reste" : "Budgets dépassés de"}</span>
@@ -56,6 +58,23 @@ function VariableBudget({ view }: { view: WimmView }) {
         </span>
       </section>
 
+      <section className="ws-card ws-list ws-desktop-last" data-tour="budget-tools">
+        <button type="button" className="ws-row" onClick={() => navigate("transactions")}>
+          <span className="ws-icon-tile" aria-hidden="true"><ArrowLeftRight size={20}/></span>
+          <span className="ws-row-main"><span className="ws-row-title">Toutes les opérations</span>
+            <span className="ws-row-sub">Rechercher, filtrer, modifier</span></span>
+          <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
+        </button>
+        <button type="button" className="ws-row" data-tour="month-analysis-button" onClick={() => navigate("analysis")}>
+          <span className="ws-icon-tile" aria-hidden="true"><Wallet size={20}/></span>
+          <span className="ws-row-main"><span className="ws-row-title">Analyse financière</span>
+            <span className="ws-row-sub">Répartition, tendances et bilan de tes dépenses</span></span>
+          <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
+        </button>
+      </section>
+      </div>
+
+      <div className="ws-desktop-side">
       <section className="ws-card ws-list ws-budget-list" data-tour="budget-categories" aria-label="Mes budgets">
         <div className="ws-head" style={{ paddingTop: 8 }}>
           <span className="ws-head-title">
@@ -75,21 +94,7 @@ function VariableBudget({ view }: { view: WimmView }) {
           </div>
         )}
       </section>
-
-      <section className="ws-card ws-list" data-tour="budget-tools">
-        <button type="button" className="ws-row" onClick={() => navigate("transactions")}>
-          <span className="ws-icon-tile" aria-hidden="true"><ArrowLeftRight size={20}/></span>
-          <span className="ws-row-main"><span className="ws-row-title">Toutes les opérations</span>
-            <span className="ws-row-sub">Rechercher, filtrer, modifier</span></span>
-          <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
-        </button>
-        <button type="button" className="ws-row" data-tour="month-analysis-button" onClick={() => navigate("analysis")}>
-          <span className="ws-icon-tile" aria-hidden="true"><Wallet size={20}/></span>
-          <span className="ws-row-main"><span className="ws-row-title">Analyse financière</span>
-            <span className="ws-row-sub">Répartition, tendances et bilan de tes dépenses</span></span>
-          <ChevronRight size={18} className="ws-chevron" aria-hidden="true"/>
-        </button>
-      </section>
+      </div>
     </>
   );
 }

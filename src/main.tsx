@@ -10,6 +10,7 @@ import "./aurora.css";
 import "./ios-pwa-layout.css";
 import "./wimm-report-fixes.css";
 import "./wimm-system.css";
+import "./desktop-layout.css";
 
 // Position fixed can drift after the iPhone PWA resumes from keyboard/background.
 installStandaloneIphoneDock();
