@@ -1284,6 +1284,7 @@ function adaptiveSeries(s: State, upto: string) {
   };
   const cushion = Math.max(0, s.savingsCushion ?? DEFAULT_SAVINGS_CUSHION);
   const now = today();
+  const currentIds = new Set(s.accounts.filter((a) => a.group === "current").map((a) => a.id));
   let savedAhead = 0;
   for (const k of months) {
     if (done.includes(k)) continue;
@@ -1294,7 +1295,14 @@ function adaptiveSeries(s: State, upto: string) {
     const window = (month(from) === month(to) ? [month(from)] : [month(from), month(to)])
       .flatMap((x) => curve(x)).filter((p) => p.date >= from && p.date <= to);
     if (!window.length) continue;
-    const low = window.reduce((a, b) => (b.balance < a.balance ? b : a));
+    // Un revenu déjà reçu qui finance un mois suivant (salaire versé en avance,
+    // le 22 au lieu du 27) est sur le compte mais réservé à cette période-là :
+    // il ne doit pas gonfler le point bas, ni l'épargne, de la période k.
+    const early = s.transactions.filter((t) => t.type === "income" && currentIds.has(t.account) &&
+      t.date <= to && incomeBudgetMonth(t) > k);
+    const reserved = (date: string) => early.reduce((n, t) => (t.date <= date ? n + t.amount : n), 0);
+    const low = window.map((p) => ({ ...p, balance: p.balance - reserved(p.date) }))
+      .reduce((a, b) => (b.balance < a.balance ? b : a));
     // Déjà versée (ou programmée à une date future) : déjà sortie de la courbe.
     const alreadySaved = s.transactions.filter((t) => isSavingsTransfer(s, t) && savingsBudgetMonth(t) === k)
       .reduce((n, t) => n + t.amount, 0);
