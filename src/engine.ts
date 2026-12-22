@@ -406,6 +406,13 @@ export function isSalaryIncome(t: Tx) {
   return t.type === "income" && (!t.incomeType || t.incomeType === "Salaire");
 }
 
+/** Mois budgétaire mémorisé pour un nouveau salaire, selon le réglage du foyer :
+ * « mois suivant » (par défaut) ou « mois de réception ». Même règle pour une
+ * saisie manuelle et pour un salaire importé de la banque, même reçu en avance. */
+export function salaryBudgetMonth(s: Pick<State, "salaryBudget">, date: string) {
+  return (s.salaryBudget ?? "next") === "next" ? shiftMonth(month(date), 1) : month(date);
+}
+
 // Mois utilisé pour le budget d'un revenu.
 // Un salaire reçu à partir du 27 finance le mois suivant.
 // Les autres revenus restent rattachés à leur mois réel de réception.

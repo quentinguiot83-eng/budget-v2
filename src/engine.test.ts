@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   emptyState,
+  salaryBudgetMonth,
+  incomeBudgetMonth,
   addMonths,
   dues,
   stats,
@@ -1830,3 +1832,17 @@ test("épargne adaptée : avec une répartition incomplète, la réduction évit
   }
   assert.ok(reduced > 0, "au moins une période réduite");
 });
+
+test("Salaire reçu en avance (22 décembre) : il finance janvier, comme une saisie manuelle", () => {
+  const s = emptyState();
+  assert.equal(salaryBudgetMonth(s, "2026-12-22"), "2027-01");
+  assert.equal(salaryBudgetMonth({ salaryBudget: "current" }, "2026-12-22"), "2026-12");
+  const imported: Parameters<typeof incomeBudgetMonth>[0] = { id: "sal", type: "income", amount: 300000, date: "2026-12-22", description: "Salaire",
+    account: "cc", incomeType: "Salaire", budgetMonth: salaryBudgetMonth(s, "2026-12-22") };
+  assert.equal(incomeBudgetMonth(imported), "2027-01");
+  // Sans mois mémorisé (ancien import), seule la règle du 27 s'appliquait : il restait en décembre.
+  assert.equal(incomeBudgetMonth({ ...imported, budgetMonth: undefined }), "2026-12");
+  // Un revenu qui n'est pas un salaire reste dans son mois de réception.
+  assert.equal(incomeBudgetMonth({ ...imported, incomeType: "Autre", budgetMonth: undefined }), "2026-12");
+});
+

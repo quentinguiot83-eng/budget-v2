@@ -3,7 +3,7 @@
 import { type BankLink, type BankRow, type ReconciledRow, applyBankLinks, bankDraftDescription, bankIncomeType, ignoreBankRows, restoreBankRows, reconcileBankRows, normalizeBankLabel } from "../../bankImport";
 import type { BankDraft } from "../../BankReconciliation";
 import { revisePaymentPlan, removeCreditPlan } from "../../creditSchedules";
-import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, dues, matchDue, matchIncomeSource } from "../../engine";
+import { type Tx, type State, today, uid, euro, shiftMonth, month, type Rule, addMonths, type Due, type Trip, dateAt, loanRemaining, money, dateLabel, monthLabel, isPersonalBudgetExpense, incomeBudgetMonth, expenseBudgetMonth, settleDuesBeforeOpening, dues, matchDue, matchIncomeSource, salaryBudgetMonth } from "../../engine";
 import { favoriteFromTransaction, checkFavorite, quickSuggestions } from "../../quickEntry";
 import { SortableList } from "../../SortableList";
 import SwipeActions from "../../SwipeActions";
@@ -80,6 +80,9 @@ export function createTransactionActions(ctx: WimmCore & BaseActions & AccountAc
         if(due||source)linked++;
         d.transactions.push({...draft,id:uid(),
           incomeType,
+          // Un salaire synchronisé suit le même réglage qu'une saisie manuelle,
+          // même reçu avant le 27 (versement anticipé).
+          ...(incomeType==="Salaire"?{budgetMonth:salaryBudgetMonth(d,draft.date)}:{}),
           ...(source?{incomeSource:source.id}:{}),
           ...(due?{dueKey:due.key,fixed:true,loanId:due.rule.loanId}:{})});
       }
