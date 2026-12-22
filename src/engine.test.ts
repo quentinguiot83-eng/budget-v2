@@ -1846,3 +1846,17 @@ test("Salaire reçu en avance (22 décembre) : il finance janvier, comme une sai
   assert.equal(incomeBudgetMonth({ ...imported, incomeType: "Autre", budgetMonth: undefined }), "2026-12");
 });
 
+test("épargne adaptée : un salaire du mois suivant reçu en avance n'est pas épargné dans la période", () => {
+  const s = comfortableFixture();
+  s.savingsAdaptive = true;
+  const m = adaptiveSavings(s, month()) ? month() : shiftMonth(month(), 1);
+  const before = adaptiveSavings(s, m)!;
+  // Le salaire qui finance le mois suivant tombe dès le début de la période (versement anticipé).
+  s.transactions = [...s.transactions, { id: "early", type: "income", amount: 400000, date: before.from,
+    description: "Salaire", account: s.accounts[0].id, incomeType: "Salaire", budgetMonth: shiftMonth(m, 1) }];
+  const after = adaptiveSavings(s, m)!;
+  assert.equal(after.lowest, before.lowest, "le point bas de la période ignore le salaire réservé au mois suivant");
+  assert.equal(after.adjustment, before.adjustment);
+  assert.equal(after.capacity, before.capacity, "l'épargne de la période n'augmente pas");
+});
+
