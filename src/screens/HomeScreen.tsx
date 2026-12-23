@@ -241,7 +241,7 @@ export default function HomeScreen({ view }: { view: WimmView }) {
             {balanceGaps.map(g => {
               return (
                 <button type="button" className="ws-row" key={"bank-gap-" + g.uid}
-                  onClick={() => navigate(g.target === "personal" ? "personal" : "bank")}>
+                  onClick={() => { if (g.target !== "personal" && bankLink && !bankLink.expired) requestBankAutosync(); navigate(g.target === "personal" ? "personal" : "bank"); }}>
                   <span className="ws-icon-tile is-warning" aria-hidden="true"><Bell size={20}/></span>
                   <span className="ws-row-main"><span className="ws-row-title">Solde différent de la banque · {g.name}</span>
                     <span className="ws-row-sub">Banque {money(g.amount)} · Wimm {money(g.wimm)} · écart {money(g.gap)} · synchro du {dateLabel(bankBalances!.checkedAt.slice(0, 10))}</span></span>

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { AlertCircle, ArrowLeftRight, CheckCircle2, ChevronDown, FileSpreadsheet, RefreshCw, UploadCloud } from "lucide-react";
-import { today, money, type State, type Tx } from "./engine";
+import { balance, today, money, type State, type Tx } from "./engine";
 import { convertBankRows, findBankDuplicateCandidates, guessBankMapping, ignoredBankKeys, parseBankCsv, reconcileBankRows,
   MAX_BANK_CSV_BYTES, BANK_INCOME_TYPES, type BankDuplicateCandidate, type CsvMapping, type CsvTable, type BankLink, type BankRow, type ReconciledRow } from "./bankImport";
 import { isLikelyBankTransfer, suggestedBulkMatches, suggestStatementCategories } from "./bankReview";
 import { bankLabelMemory, bankRowLabel } from "./bankLabels";
 import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
-import { bankCall, refreshBankBalances, takeBankAutosync, useBankStatus, type BankSyncResult } from "./bankConnection";
+import { bankCall, refreshBankBalances, takeBankAutosync, useBankBalances, useBankStatus, type BankSyncResult } from "./bankConnection";
+import { accountMovements, compareWithBank } from "./bankComparison";
+import BankComparisonCard from "./BankComparisonCard";
 import "./bankReconciliation.css";
 
 export type BankDraft = Pick<Tx,"date"|"type"|"amount"|"description"|"account"|"category"|"incomeType"|"bankImportKey">;
@@ -133,6 +135,13 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
     finally{setSyncing(false);}
   }
   const canSync=!!linked&&!linked.expired;
+  // Comparaison avec la banque : seulement pour une synchro du compte bancaire associé à ce compte Wimm.
+  const bankBalances=useBankBalances(!!linked);
+  const syncedTarget=linked?.accounts.find(a=>a.uid===syncAccount)?.target;
+  const comparison=useMemo(()=>synced&&syncedTarget===account
+    ?compareWithBank(rows,accountMovements(state,account,synced.from,today()),account):null,
+  [synced,syncedTarget,account,rows,state]);
+  const syncedBalance=bankBalances?.balances.find(b=>b.uid===syncAccount)?.amount;
   useEffect(()=>{ if(canSync&&takeBankAutosync())void syncBank(); },[canSync]); // eslint-disable-line react-hooks/exhaustive-deps
   async function openFile(e:ChangeEvent<HTMLInputElement>){
     const file=e.target.files?.[0];e.currentTarget.value="";
@@ -261,6 +270,8 @@ export default function BankReconciliation({state,onImport,onIgnore,onRestore}:P
       {error&&<p role="alert" className="error">{error}</p>}
       {message&&<p role="status" className="wimm-bank-success"><CheckCircle2 size={17}/> {message}</p>}
     </section>
+    {comparison&&synced&&<BankComparisonCard comparison={comparison} from={synced.from}
+      bankBalance={syncedBalance} wimmBalance={syncedBalance===undefined?undefined:balance(state,account)} label={rowLabel}/>}
     {rows.length>0&&<section className="card">
       <div className="section-head"><div><h2>2. Vérifie les opérations</h2><p className="muted">Les opérations déjà présentes ne seront pas importées une deuxième fois.</p></div></div>
       <div className="wimm-bank-summary" aria-label="Résumé du relevé">

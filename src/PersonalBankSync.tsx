@@ -6,7 +6,10 @@ import type { BankRow, ReconciledRow } from "./bankImport";
 import { findBankDuplicateCandidates } from "./bankImport";
 import { bankLabelMemory, bankRowLabel } from "./bankLabels";
 import { BANK_SYNC_PERIODS, bankSyncPeriodStart, type BankSyncPeriod } from "./bankSync";
-import { bankCall, refreshBankBalances, type BankConnectionInfo, type BankSyncResult } from "./bankConnection";
+import { bankCall, refreshBankBalances, useBankBalances, type BankConnectionInfo, type BankSyncResult } from "./bankConnection";
+import { compareWithBank, signedMovements } from "./bankComparison";
+import { wimmTargetBalance } from "./bankBalances";
+import BankComparisonCard from "./BankComparisonCard";
 import { PERSONAL_BANK_ACCOUNT, personalBankExisting, reconcilePersonalBankRows, type PersonalBankDraft, type PersonalBankLink } from "./personalBankSync";
 import "./bankReconciliation.css";
 
@@ -39,6 +42,12 @@ export default function PersonalBankSync({ ps, s, ownerId, connection, autoStart
   const labelMemory = useMemo(() => bankLabelMemory(existing), [existing]);
   const rowLabel = (r: Pick<BankRow, "description" | "type">) => bankRowLabel(r.description, r.type, labelMemory);
   const budgetList = ps.budgets ?? [];
+  const uid = connection.accounts.find(a => a.target === "personal")?.uid;
+  const bankBalances = useBankBalances(!!uid);
+  const syncedBalance = bankBalances?.balances.find(b => b.uid === uid)?.amount;
+  const comparison = useMemo(() => synced
+    ? compareWithBank(rows, signedMovements(existing, synced.from, today()), PERSONAL_BANK_ACCOUNT) : null,
+  [synced, rows, existing]);
   const ignoredList = (ps.bankIgnored ?? []).filter(i => i.account === PERSONAL_BANK_ACCOUNT);
 
   async function sync(chosen: BankSyncPeriod = period) {
@@ -47,7 +56,6 @@ export default function PersonalBankSync({ ps, s, ownerId, connection, autoStart
     try {
       const from = bankSyncPeriodStart(chosen, today());
       const result = await bankCall<BankSyncResult>("sync", { scope: "personal", from: from > start ? from : start });
-      const uid = connection.accounts.find(a => a.target === "personal")?.uid;
       const source = result.accounts.find(a => a.uid === uid) || result.accounts[0];
       setSynced(result); setRows(source?.rows || []);
       setChoices({}); setSelected([]); setBudgets({}); setConfirm(false); setTab("todo");
@@ -111,6 +119,8 @@ export default function PersonalBankSync({ ps, s, ownerId, connection, autoStart
             onClick={() => void run(() => onRestore([i.key]), "Ligne rétablie : elle est de nouveau proposée.")}>Ne plus ignorer</button></div>
         </div>)}</div>
     </details>}
+    {comparison && synced && <BankComparisonCard comparison={comparison} from={synced.from} bankBalance={syncedBalance}
+      wimmBalance={syncedBalance === undefined ? undefined : wimmTargetBalance(s, ps, ownerId, "personal")} label={rowLabel}/>}
     {synced && rows.length > 0 && <>
       <div className="wimm-bank-review-tabs" role="tablist" aria-label="Filtrer les opérations synchronisées">
         {([["todo", "À traiter"], ["matched", "Déjà présentes"], ["ignored", "Ignorées"]] as const).map(([t, label]) =>
